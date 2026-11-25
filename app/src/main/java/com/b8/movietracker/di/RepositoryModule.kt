@@ -1,5 +1,6 @@
 package com.b8.movietracker.di
 
+import android.content.Context
 import com.b8.movietracker.data.local.dao.MovieDao
 import com.b8.movietracker.data.local.dao.SearchHistoryDao
 import com.b8.movietracker.data.remote.TmdbApiService
@@ -14,6 +15,7 @@ import com.b8.movietracker.domain.repository.SettingsRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
@@ -36,8 +38,10 @@ object RepositoryModule {
     /** 本地收藏：Room 持久化实现（替换阶段2 的内存实现） */
     @Provides
     @Singleton
-    fun provideFavoriteRepository(movieDao: MovieDao): FavoriteRepository =
-        RoomFavoriteRepository(movieDao)
+    fun provideFavoriteRepository(
+        movieDao: MovieDao,
+        @ApplicationContext context: Context,
+    ): FavoriteRepository = RoomFavoriteRepository(movieDao, context)
 
     /** 搜索历史：Room 实现 */
     @Provides

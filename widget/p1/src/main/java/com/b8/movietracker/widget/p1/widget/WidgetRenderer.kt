@@ -18,10 +18,15 @@ import kotlinx.coroutines.coroutineScope
  * 注意：桌面进程不认识本模块的 View 类，RemoteViews 只支持系统白名单控件
  * （LinearLayout / TextView / ImageView 等），所以两款组件都用原生 XML 布局，
  * 而不是 Compose。
+ *
+ * 点击绑定约定：
+ *   - 整块 / 底部入口 → DeepLink `b8://mylist`（我的片单）
+ *   - 单条条目 → DeepLink `b8://detail/{id}`（影片详情）
+ *   - 刷新图标 → 显式广播，立即重读数据
  */
 object WidgetRenderer {
 
-    /** 海报解码的目标像素：30dp × 40dp 的槽位，按 1.6 倍密度留余量 */
+    /** 海报解码的目标像素：34dp × 44dp 的槽位，按 1.6 倍密度留余量 */
     private const val POSTER_WIDTH_PX = 112
     private const val POSTER_HEIGHT_PX = 144
 
@@ -29,7 +34,7 @@ object WidgetRenderer {
     private const val MAX_ROWS = 3
 
     // ------------------------------------------------------------------
-    // 小号：待映数量 + 一键打开 App
+    // 小号：待映数量 + 一键打开「我的片单」
     // ------------------------------------------------------------------
     fun small(context: Context, data: WidgetData): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_small)
@@ -45,8 +50,10 @@ object WidgetRenderer {
             views.setTextViewText(R.id.widget_small_hint, context.getString(R.string.widget_small_no_data_hint))
         }
 
-        // 整块点击 = 打开主 App
-        views.setOnClickPendingIntent(R.id.widget_small_root, WidgetIntents.openMainApp(context))
+        // 整块点击 = 打开主 App 的「我的片单」（DeepLink）
+        views.setOnClickPendingIntent(R.id.widget_small_root, WidgetIntents.myList(context))
+        // 右上角刷新按钮：立即重读片单
+        views.setOnClickPendingIntent(R.id.widget_small_refresh, WidgetIntents.refreshWidgets(context))
         return views
     }
 
@@ -83,14 +90,20 @@ object WidgetRenderer {
             }
         }
 
-        // 标题栏空白处 + 刷新按钮的点击
-        views.setOnClickPendingIntent(R.id.widget_medium_root, WidgetIntents.openMainApp(context))
+        // 整块 + 底部入口 → 我的片单；右上角 → 立即刷新
+        views.setOnClickPendingIntent(R.id.widget_medium_root, WidgetIntents.myList(context))
         views.setOnClickPendingIntent(R.id.widget_medium_refresh, WidgetIntents.refreshWidgets(context))
-        views.setOnClickPendingIntent(R.id.widget_medium_footer, WidgetIntents.openMainApp(context))
+        views.setOnClickPendingIntent(R.id.widget_medium_footer, WidgetIntents.myList(context))
         return views
     }
 
-    /** 空态三种文案：没装主 App / 没权限 / 有 App 但片单里没有待映影片 */
+    /**
+     * 空态文案：
+     *   - 从未读到过主 App 数据（未安装/被停用）→ 提示安装/打开
+     *   - 权限被拒 → 提示重装
+     *   - 主 App 正常但片单里没有待映 → 提示去添加
+     * CACHED（缓存）说明读失败但有旧数据，只有旧数据为空时才走到这里，同样用「去添加」。
+     */
     private fun applyEmptyState(context: Context, views: RemoteViews, source: Source) {
         val (titleRes, hintRes) = when (source) {
             Source.UNAVAILABLE -> R.string.widget_no_app_title to R.string.widget_no_app_hint
@@ -113,8 +126,8 @@ object WidgetRenderer {
             row.setImageViewResource(R.id.widget_item_poster, R.drawable.widget_poster_placeholder)
         }
 
-        // 点击某条 → 主 App 详情页（movieId 放进 EXTRA_MOVIE_ID）
-        row.setOnClickPendingIntent(R.id.widget_item_root, WidgetIntents.openMainApp(context, movie.id))
+        // 点击某条 → DeepLink 打开主 App 对应影片详情页
+        row.setOnClickPendingIntent(R.id.widget_item_root, WidgetIntents.movieDetail(context, movie.id))
         return row
     }
 

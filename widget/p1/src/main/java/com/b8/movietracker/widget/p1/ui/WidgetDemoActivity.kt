@@ -1,9 +1,6 @@
 package com.b8.movietracker.widget.p1.ui
 
 import android.app.Activity
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -21,8 +18,7 @@ import com.b8.movietracker.widget.p1.data.SampleData
 import com.b8.movietracker.widget.p1.data.Source
 import com.b8.movietracker.widget.p1.data.WidgetData
 import com.b8.movietracker.widget.p1.data.WidgetRepository
-import com.b8.movietracker.widget.p1.widget.MediumUpcomingWidgetProvider
-import com.b8.movietracker.widget.p1.widget.SmallUpcomingWidgetProvider
+import com.b8.movietracker.widget.p1.widget.WidgetRefreshReceiver
 import com.b8.movietracker.widget.p1.widget.WidgetRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -134,6 +130,8 @@ class WidgetDemoActivity : Activity() {
 
     private fun buildStatusText(useSample: Boolean, data: WidgetData): String = when {
         useSample -> getString(R.string.demo_status_sample)
+        // 读到的是缓存：说明主 App 当前不可用，但组件仍能展示旧数据（不空白）
+        data.source == Source.CACHED -> getString(R.string.demo_status_cached, data.movies.size)
         data.source == Source.DENIED -> getString(R.string.demo_status_denied)
         data.source == Source.UNAVAILABLE -> getString(R.string.demo_status_unavailable)
         data.hasData -> getString(R.string.demo_status_connected, data.upcomingCount)
@@ -149,21 +147,10 @@ class WidgetDemoActivity : Activity() {
     // 刷新桌面上的组件
     // ------------------------------------------------------------------
     private fun requestWidgetRefresh() {
-        val manager = AppWidgetManager.getInstance(this)
-        val providers: List<Class<out AppWidgetProvider>> = listOf(
-            SmallUpcomingWidgetProvider::class.java,
-            MediumUpcomingWidgetProvider::class.java,
-        )
-        providers.forEach { providerClass ->
-            val ids = manager.getAppWidgetIds(ComponentName(this, providerClass))
-            if (ids.isEmpty()) return@forEach
-            // 显式发一条 APPWIDGET_UPDATE 广播，系统会转成 Provider 的 onUpdate
-            val intent = Intent(this, providerClass).apply {
-                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-            }
-            sendBroadcast(intent)
-        }
+        // 统一走刷新接收器：它会同时更新小号与中号，并在数据没变时跳过重复渲染
+        val intent = Intent(this, WidgetRefreshReceiver::class.java)
+            .setAction(WidgetRefreshReceiver.ACTION_REFRESH)
+        sendBroadcast(intent)
     }
 
     // ------------------------------------------------------------------

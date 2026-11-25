@@ -232,8 +232,13 @@ sealed interface UiState<out T> { Loading / Success<T> / Empty / Error }
   - 小号 2×2：待映影片数量 + 「点击打开我的片单」一键入口；
   - 中号 4×3：标题栏（「即将上映」+ 总数 + 手动刷新）+ 3 条影片（海报 + 标题 + 「12月18日 上映」）+ 底部「在 App 中管理我的片单 ›」入口。
 - 数据读取：主 App 暴露**只读 `ContentProvider`**（`MovieContentProvider`，authority `com.b8.movietracker.provider`，`readPermission = com.b8.movietracker.permission.READ_MOVIES`，`protectionLevel="normal"`），只允许查询 `movies` / `movies/upcoming` 路径与白名单列，写操作一律抛 `UnsupportedOperationException`；小组件经 `content://com.b8.movietracker.provider/movies/upcoming` 跨进程读取 —— 未安装主 App / 无权限 / 无数据分别显示三套空态文案，不会出现空白。
-- 刷新与生命周期：`onUpdate` 用 `goAsync()` 延长广播生命周期后切 IO 线程「读数据 → 并行下载海报 → `updateAppWidget`」；开机时主 App 的 Provider 可能尚未就绪，读取失败会延迟 1.5s 重试一次；`onEnabled / onDeleted / onDisabled` 处理实例增删，手动刷新走显式广播。
-- 点击跳转：条目携带 `movie_id` 打开主 App 详情页；主 App 侧 `MainActivity` 增加 `onNewIntent` 处理 + `launchMode="singleTop"`，App 已在后台时也能正确跳转（此前只会把旧任务拉到前台）。
+- 刷新与生命周期：刷新收敛到**唯一入口** `WidgetUpdater`（`Mutex` 串行，`goAsync()` 延长广播生命周期后切 IO 线程「读数据 → 并行下载海报 → `updateAppWidget`」）；`onUpdate / onEnabled` 触发刷新并按需登记定时任务，`onDisabled` 取消任务；开机时主 App 的 Provider 可能尚未就绪，读取失败会延迟 1.5s 重试一次。
+- 定时刷新：`WidgetRefreshScheduler` 用 `WorkManager` 登记 6 小时一次的 `PeriodicWorkRequest`（`enqueueUniquePeriodicWork(..., KEEP)`，唯一任务名 `widget_periodic_refresh`），只读 Provider 重算待映列表，不做额外网络请求。
+- 实时同步：主 App 每次写库（加入/移出想看、标记已看、编辑观影记录）后由 `WidgetSync` 向 `WidgetRefreshReceiver` 发送 `DATA_CHANGED` 显式广播，组件立即重读 Provider 刷新，无需等下一次定时任务。
+- 一键刷新：小号与中号标题栏都有刷新图标，点击发 `ACTION_REFRESH` 显式广播立即拉取；同一入口也供演示页的「刷新桌面组件」使用。
+- 点击跳转（DeepLink）：点击组件整体 / 底部入口 → `b8://mylist` 进入「我的片单」；点击单条影片 → `b8://detail/{movieId}` 直达详情页。主 App 侧 `AppNavHost` 用 `navDeepLink` 声明两条 deepLink，`MainActivity` 增加 `launchMode="singleTop"` + `onNewIntent` 处理（并用 `navigationRequest` 序号保证同一部影片连续点击也能再次跳转），App 已在后台时同样生效。
+- 失败兜底：`WidgetCache` 把每次成功读到的数据快照存进 SharedPreferences；读取主 App 失败（未安装 / 无权限 / Provider 未就绪）时回退到上一次缓存并标注「缓存数据」，不崩溃、不空白。
+- 渲染性能：`WidgetUpdater` 用「数据指纹（来源 + 数量 + 每部影片 id/上映日期）」去重，数据没变就不重复 `updateAppWidget`（避免反复传 Bitmap）；去重表只放内存、不持久化，`onUpdate` 与手动刷新始终强制推送，避免 launcher 重建后一直显示「Widget loading…」。
 - 海报加载：模块内自建 `PosterLoader`（内存 `LruCache` + `cacheDir/widget_posters` 磁盘缓存 + 4s 超时），避免为一张缩略图引入 Coil 全套依赖；3 张海报并行下载，避免串行超时。
 
 ---
@@ -265,4 +270,5 @@ local.properties（.gitignore 忽略）
 - ✅ 首页下拉刷新 + 列表分页加载（滑到底部自动加载下一页）
 - ✅ 影视分享卡片（Canvas 合成卡片 + 系统分享 / 保存相册，FileProvider + MediaStore）
 - ✅ P1 桌面小组件（独立 `:widget:p1` 模块：双规格 RemoteViews + ContentProvider 只读共享 Room 片单）
+- ✅ P1 小组件交互与自动刷新（`b8://` DeepLink 跳转、WorkManager 6 小时定时刷新、一键刷新、缓存兜底、渲染去重）
 - ⬜ 打磨（错误重试 / 性能 / 打包）

@@ -30,6 +30,10 @@
     <string name="widget_date_unknown">上映时间待定</string>
     <string name="widget_date_pattern">%1$s 上映</string>
 
+    <!-- ===== 刷新与缓存 ===== -->
+    <string name="widget_permission_refresh">触发 B8 桌面小组件刷新</string>
+    <string name="widget_cached_hint">主应用暂时不可用，正在展示上次缓存的数据</string>
+
     <!-- ===== 演示页文案 ===== -->
     <string name="demo_title">B8 桌面小组件</string>
     <string name="demo_subtitle">独立伴生模块（P1）· 通过 ContentProvider 读取主 App 片单</string>
@@ -45,5 +49,7 @@
     <string name="demo_status_denied">读取被拒绝：请先安装主应用，再重新安装本小组件</string>
     <string name="demo_status_sample">当前为示例数据预览，不代表真实片单</string>
     <string name="demo_refreshed">已通知桌面组件刷新</string>
+    <string name="demo_status_cached">主应用暂时不可用 · 正在展示 %1$d 条缓存数据</string>
+    <string name="demo_status_next_refresh">下次自动刷新：每 6 小时一次（WorkManager）</string>
     <string name="demo_main_app_missing">未找到主应用，请先安装「B8 影视追踪」</string>
 </resources>

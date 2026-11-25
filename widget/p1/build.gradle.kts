@@ -45,4 +45,6 @@ dependencies {
     // 仅保留最小依赖：小组件用 RemoteViews（原生 View），不需要 Compose / Hilt / Room
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    // WorkManager：每 6 小时定时刷新组件，以及在「一键刷新」后重试失败任务
+    implementation(libs.androidx.work.runtime.ktx)
 }

@@ -56,6 +56,20 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!--
+                深链：桌面小组件（及外部 App）用 b8:// 直接打开指定页面。
+                  b8://mylist          → 我的片单
+                  b8://detail/{id}     → 影片详情页
+                category BROWSABLE 让浏览器等外部环境也能匹配到。
+                Activity 的 launchMode=singleTop + onNewIntent 保证 App 已在前台时复用实例。
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="b8" android:host="mylist" />
+                <data android:scheme="b8" android:host="detail" />
+            </intent-filter>
         </activity>
 
         <!--

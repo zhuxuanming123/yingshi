@@ -1,44 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    小号组件（2×2）：待映影片数量 + 一键打开 App。
-    整块可点击：由 WidgetRenderer 通过 setOnClickPendingIntent 绑定到主 App 的启动页。
+    小号组件（2×2）：待映影片数量 + 一键打开「我的片单」+ 刷新按钮。
+    整块可点击：由 WidgetRenderer 通过 setOnClickPendingIntent 绑定 b8://mylist 深链；
+    右上角刷新图标绑定「立即刷新」广播。
+    用 FrameLayout 让刷新图标浮在右上角，不占用正文的垂直空间（2×2 空间很紧张）。
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_small_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_small"
-    android:gravity="center_vertical"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="14dp">
 
-    <TextView
-        android:id="@+id/widget_small_count"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:includeFontPadding="false"
-        android:text="0"
-        android:textColor="@color/widget_text_primary"
-        android:textSize="34sp"
-        android:textStyle="bold" />
+        android:layout_gravity="center_vertical"
+        android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/widget_small_label"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:maxLines="1"
-        android:text="@string/widget_small_label"
-        android:textColor="@color/widget_text_secondary"
-        android:textSize="12sp" />
+        <TextView
+            android:id="@+id/widget_small_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="0"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="34sp"
+            android:textStyle="bold" />
 
-    <TextView
-        android:id="@+id/widget_small_hint"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:maxLines="2"
-        android:text="@string/widget_small_hint"
-        android:textColor="@color/widget_accent"
-        android:textSize="11sp" />
-</LinearLayout>
+        <TextView
+            android:id="@+id/widget_small_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:maxLines="1"
+            android:text="@string/widget_small_label"
+            android:textColor="@color/widget_text_secondary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/widget_small_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:maxLines="2"
+            android:text="@string/widget_small_hint"
+            android:textColor="@color/widget_accent"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- 一键刷新：立即重读主 App 片单 -->
+    <ImageView
+        android:id="@+id/widget_small_refresh"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_gravity="top|end"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/widget_refresh"
+        android:padding="1dp"
+        android:src="@drawable/ic_widget_refresh" />
+</FrameLayout>

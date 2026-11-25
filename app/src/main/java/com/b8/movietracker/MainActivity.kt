@@ -1,6 +1,7 @@
 package com.b8.movietracker
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,6 +32,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_MOVIE_ID = "movie_id"
         /** 未携带影片 ID 的启动 */
         private const val NO_MOVIE_ID = -1L
+        /** 自定义深链 scheme：b8://mylist、b8://detail/{id} */
+        private const val DEEPLINK_SCHEME = "b8"
     }
 
     private val viewModel: MainViewModel by viewModels()
@@ -44,6 +47,13 @@ class MainActivity : ComponentActivity() {
      */
     private val navigationRequest = MutableStateFlow(0)
 
+    /**
+     * 外部 DeepLink（b8://mylist、b8://detail/{id}）。
+     * 桌面小组件用 URI 点击而不是 extra，这样即使从浏览器/其他 App 打开也能工作；
+     * 消费后置回 null，避免屏幕旋转等重组时重复跳转。
+     */
+    private val deepLink = MutableStateFlow<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // 必须在 super.onCreate() 之前安装，才能接管启动画面
         val splashScreen = installSplashScreen()
@@ -52,16 +62,23 @@ class MainActivity : ComponentActivity() {
         // 配置没读出来之前一直显示启动画面（通常只有几毫秒）
         splashScreen.setKeepOnScreenCondition { !viewModel.isSettingsLoaded }
 
-        // 冷启动：读取通知/小组件传来的 movieId
+        // 冷启动：读取通知/小组件传来的 movieId 或 deep link
         pendingMovieId.value = intent.readMovieId()
+        deepLink.value = intent.readDeepLink()
 
         setContent {
             // 配置未就绪时不渲染内容（此时启动画面还在），就绪后按真实主题渲染首帧
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val movieId by pendingMovieId.collectAsStateWithLifecycle()
             val requestId by navigationRequest.collectAsStateWithLifecycle()
+            val link by deepLink.collectAsStateWithLifecycle()
             B8MovieTrackerTheme(themeMode = settings?.themeMode ?: ThemeMode.SYSTEM) {
-                MovieTrackerApp(initialMovieId = movieId, navigationRequest = requestId)
+                MovieTrackerApp(
+                    initialMovieId = movieId,
+                    navigationRequest = requestId,
+                    deepLink = link,
+                    onDeepLinkHandled = { deepLink.value = null },
+                )
             }
         }
     }
@@ -73,11 +90,19 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val movieId = intent.readMovieId() ?: return
-        pendingMovieId.value = movieId
-        navigationRequest.value += 1
+        val movieId = intent.readMovieId()
+        if (movieId != null) {
+            pendingMovieId.value = movieId
+            navigationRequest.value += 1
+        }
+        // 外部 DeepLink（小组件/浏览器）：交给 NavHost 按 uriPattern 匹配路由
+        deepLink.value = intent.readDeepLink()
     }
 
     private fun Intent.readMovieId(): Long? =
         getLongExtra(EXTRA_MOVIE_ID, NO_MOVIE_ID).takeIf { it != NO_MOVIE_ID }
+
+    /** VIEW + 自定义 scheme 的 Intent 才是深链，其余（如普通启动）返回 null */
+    private fun Intent.readDeepLink(): Uri? =
+        takeIf { it.action == Intent.ACTION_VIEW && it.data?.scheme == DEEPLINK_SCHEME }?.data
 }

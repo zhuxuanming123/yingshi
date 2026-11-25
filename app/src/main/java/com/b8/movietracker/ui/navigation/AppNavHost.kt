@@ -1,5 +1,7 @@
 package com.b8.movietracker.ui.navigation
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -15,7 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
+import androidx.navigation.navDeepLink
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -39,6 +43,12 @@ object Routes {
 
     /** 生成详情页路由，如 detail/3 */
     fun detail(movieId: Long): String = "detail/$movieId"
+
+    /** DeepLink：打开「我的片单」（桌面小组件点击整块时使用） */
+    const val DEEPLINK_MY_LIST = "b8://mylist"
+
+    /** DeepLink：打开详情页（桌面小组件点击单条影片时使用） */
+    const val DEEPLINK_DETAIL = "b8://detail/{movieId}"
 }
 
 /**
@@ -46,16 +56,33 @@ object Routes {
  *
  * @param initialMovieId 非空时表示"从通知/桌面小组件进入"，启动后自动导航到对应详情页
  * @param navigationRequest 跳转请求序号，同一部影片被重复点击时靠它再次触发导航
+ * @param deepLink 来自外部（桌面小组件 / 浏览器）的 b8:// 链接：
+ *        b8://mylist 打开我的片单，b8://detail/{id} 打开详情页
+ * @param onDeepLinkHandled 深链消费完回调，清空状态，避免旋转屏幕后重复跳转
  */
 @Composable
-fun MovieTrackerApp(initialMovieId: Long? = null, navigationRequest: Int = 0) {
+fun MovieTrackerApp(
+    initialMovieId: Long? = null,
+    navigationRequest: Int = 0,
+    deepLink: Uri? = null,
+    onDeepLinkHandled: () -> Unit = {},
+) {
     val navController = rememberNavController()
+    val context = LocalContext.current
 
     // 通知/小组件点击跳转：有 movieId 时导航到详情页（App 在前台时由 onNewIntent 递增序号触发）
     LaunchedEffect(navigationRequest, initialMovieId) {
         if (initialMovieId != null) {
             navController.navigate(Routes.detail(initialMovieId))
         }
+    }
+
+    // 外部 DeepLink：交给 NavController 按 NavHost 里声明的 uriPattern 匹配路由
+    LaunchedEffect(deepLink) {
+        val uri = deepLink ?: return@LaunchedEffect
+        val intent = Intent(Intent.ACTION_VIEW, uri).setPackage(context.packageName)
+        navController.handleDeepLink(intent)
+        onDeepLinkHandled()
     }
 
     // 监听当前导航栈顶，用于判断底部栏显示与选中项
@@ -125,8 +152,11 @@ fun MovieTrackerApp(initialMovieId: Long? = null, navigationRequest: Int = 0) {
                     navController.navigate(Routes.detail(movieId))
                 })
             }
-            // 我的片单
-            composable(Routes.MY_LIST) {
+            // 我的片单（支持 b8://mylist 深链：桌面小组件点整块时进入这里）
+            composable(
+                route = Routes.MY_LIST,
+                deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEPLINK_MY_LIST }),
+            ) {
                 MyListScreen(
                     onMovieClick = { movieId ->
                         navController.navigate(Routes.detail(movieId))
@@ -138,10 +168,11 @@ fun MovieTrackerApp(initialMovieId: Long? = null, navigationRequest: Int = 0) {
             composable(Routes.SETTINGS) {
                 SettingsScreen()
             }
-            // 详情页（列表 → 详情 导航，任务1 的核心要求）
+            // 详情页（列表 → 详情 导航；同时支持 b8://detail/{id} 深链）
             composable(
                 route = Routes.DETAIL,
                 arguments = listOf(navArgument("movieId") { type = NavType.LongType }),
+                deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEPLINK_DETAIL }),
             ) {
                 DetailScreen(onBack = { navController.popBackStack() })
             }

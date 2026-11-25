@@ -19,6 +19,9 @@ import android.util.Log
  *   别的 APK 没有读权限；ContentProvider 是 Android 官方提供的跨进程数据共享通道，
  *   配合自定义权限可以做到「只读 + 可控」。
  *
+ * 容错：读取成功 → 写一份本地快照；读取失败（主 App 未安装/被停用/权限被拒）
+ *       → 回退到快照（[Source.CACHED]），保证桌面上不会突然变成空白。
+ *
  * 注意：这里的 authority / 路径 / 列名是跨 APK 契约，必须与主 App 的
  * MovieProviderContract 保持一致。
  */
@@ -41,12 +44,27 @@ object WidgetRepository {
     private val PROJECTION = arrayOf("id", "title", "posterUrl", "releaseDate")
 
     /**
-     * 读取待映片单。
+     * 读取待映片单，失败时自动回退到上次成功的缓存。
      *
-     * 这个方法会被 AppWidgetProvider 在后台线程调用，
-     * 因此内部直接做同步查询；任何异常都降级成空数据，绝不让组件崩掉。
+     * 这个方法会被 AppWidgetProvider / WorkManager 在后台线程调用，
+     * 因此内部直接做同步查询；任何异常都降级成缓存或空数据，绝不让组件崩掉。
      */
     fun load(context: Context): WidgetData {
+        val fresh = queryProvider(context)
+        return when (fresh.source) {
+            // 读到最新数据：顺手更新快照，供下次失败时使用
+            Source.MAIN_APP -> {
+                WidgetCache.save(context, fresh)
+                fresh
+            }
+            // 主 App 不在 / 权限没给：优先用上次的缓存，没有缓存才展示对应空态
+            Source.UNAVAILABLE, Source.DENIED -> WidgetCache.load(context) ?: fresh
+            Source.CACHED, Source.SAMPLE -> fresh
+        }
+    }
+
+    /** 真正跨进程查询主 App 的 ContentProvider */
+    private fun queryProvider(context: Context): WidgetData {
         return try {
             val cursor = context.contentResolver
                 .query(UPCOMING_URI, PROJECTION, null, null, null)
@@ -74,7 +92,7 @@ object WidgetRepository {
             Log.w(TAG, "读取片单被拒绝（请先安装主 App，再重装小组件以授予权限）", e)
             WidgetData(0, emptyList(), Source.DENIED)
         } catch (e: Exception) {
-            // 主 App 未安装时通常返回 null（上面已处理）；这里兜住 Provider 崩溃等异常
+            // 主 App 被停用/Provider 崩溃等：同样降级
             Log.w(TAG, "读取主 App 片单失败", e)
             WidgetData(0, emptyList(), Source.UNAVAILABLE)
         }
