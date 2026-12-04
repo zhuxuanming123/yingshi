@@ -286,3 +286,16 @@ local.properties（.gitignore 忽略）
 - ✅ P1 小组件交互与自动刷新（`b8://` DeepLink 跳转、WorkManager 6 小时定时刷新、一键刷新、缓存兜底、渲染去重）
 - ✅ 全局 UI 优化与多端适配（设计令牌 + 骨架屏 + 三态视图 + 按压反馈 + 共享元素转场 + 响应式布局 + 深色模式打磨）
 - ⬜ 打磨（性能分析 / 单元测试 / 发布打包）
+
+---
+
+## 十一、分支与协作约定
+
+| 改动范围 | 落点分支 |
+|---|---|
+| 主 App（`app/` 模块：页面 / ViewModel / 数据层 / 主题 / 提醒 / 设置） | `main` |
+| 桌面小组件（`widget/p1/` 模块及小组件强相关改动：Provider / Renderer / WidgetUpdater / WidgetSync / 组件侧 DeepLink） | `widget/p1-module` |
+
+- 小组件阶段完成后合并回 `main`（最近一次合并：`e495afc`）。
+- 主 App 与小组件同时改动时拆成两个提交，分别落在对应分支。
+- 详细的环境与构建注意事项见 [`AGENTS.md`](AGENTS.md)。
