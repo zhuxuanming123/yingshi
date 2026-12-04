@@ -13,14 +13,14 @@ ksp = "1.9.24-1.0.20"        # KSP（与 Kotlin 版本强关联，必须配套�
 # 核心库
 coreKtx = "1.13.1"           # AndroidX 核心扩展
 lifecycle = "2.8.3"          # Lifecycle / ViewModel
-activityCompose = "1.9.0"    # Activity Compose 集成
+activityCompose = "1.9.3"    # Activity Compose 集成
 coroutines = "1.8.1"         # Kotlin 协程
 datastore = "1.1.1"          # Jetpack DataStore（配置项持久化）
 splashscreen = "1.0.1"       # 启动画面兼容库（主题配置防闪烁）
 
 # Compose
-composeBom = "2024.06.00"    # Compose BOM：统一管理各 Compose 库版本
-navigationCompose = "2.7.7"  # 导航
+composeBom = "2024.10.01"    # Compose BOM：统一管理各 Compose 库版本
+navigationCompose = "2.8.4"  # 导航
 
 # 依赖注入
 hilt = "2.51.1"              # Hilt

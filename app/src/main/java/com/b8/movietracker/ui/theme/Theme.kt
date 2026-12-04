@@ -3,12 +3,11 @@ package com.b8.movietracker.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
@@ -17,23 +16,12 @@ import androidx.core.view.WindowCompat
 import com.b8.movietracker.domain.model.ThemeMode
 
 /**
- * 浅色配色。
- * 暂不启用动态取色（Android 12+），保证各版本观感一致。
- */
-private val LightColors = lightColorScheme()
-
-/**
- * 深色配色。
- * 使用 Material3 默认深色基线，后续如需品牌色可在此统一调整。
- */
-private val DarkColors = darkColorScheme()
-
-/**
- * 应用 Compose 主题。
+ * B8 全局主题。
  *
- * @param themeMode 主题模式（跟随系统 / 浅色 / 深色），来自 DataStore 配置。
- *   MainActivity 在启动时先读到配置再渲染首帧，因此切换主题时不会先亮后暗；
- *   运行中切换只是重组 MaterialTheme，不会重建 Activity，也就没有闪烁。
+ * 三件事：
+ *   1. 按用户设置（跟随系统/浅色/深色）选择色板，并下发 Typography / Shapes；
+ *   2. 把 Material 色板之外的语义色（评分金、海报占位等）通过 [LocalB8ExtraColors] 下发；
+ *   3. 同步系统状态栏/导航栏颜色与图标明暗，避免「App 深色 + 系统浅色」时顶部留白边。
  */
 @Composable
 fun B8MovieTrackerTheme(
@@ -45,23 +33,21 @@ fun B8MovieTrackerTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colorScheme = if (darkTheme) DarkColors else LightColors
 
-    // 让系统状态栏 / 导航栏也跟随主题：
-    // Compose 只负责应用内部绘制，系统的栏默认跟着"系统深浅色"走。
-    // 不处理的话，在「App 深色 + 系统浅色」时顶部会留一条白边，深色模式显得不完整。
+    val colorScheme = if (darkTheme) b8DarkColorScheme() else b8LightColorScheme()
+    val extraColors = if (darkTheme) DarkExtraColors else LightExtraColors
+
     val view = LocalView.current
+    // 缓存「上一次设置过的系统栏背景色」，只有变化时才重新设置 Window
+    val appliedBarColor = remember { IntArray(1) { Int.MIN_VALUE } }
     if (!view.isInEditMode) {
-        // 记录已应用的背景色，避免每次重组都重建 Window 背景
-        val appliedBackground = remember { IntArray(1) { Int.MIN_VALUE } }
         SideEffect {
             val activity = view.context.findActivity() ?: return@SideEffect
             val background = colorScheme.background.toArgb()
-            if (appliedBackground[0] != background) {
-                appliedBackground[0] = background
+            if (appliedBarColor[0] != background) {
+                appliedBarColor[0] = background
                 activity.applySystemBarBackground(background)
             }
-            // 浅色主题配深色图标，深色主题配浅色图标
             WindowCompat.getInsetsController(activity.window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme
@@ -69,28 +55,36 @@ fun B8MovieTrackerTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content,
-    )
+    CompositionLocalProvider(LocalB8ExtraColors provides extraColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = B8Typography,
+            shapes = B8Shapes,
+            content = content,
+        )
+    }
 }
 
-/** 兼容 ContextThemeWrapper 的 Activity 查找（直接用 `context as Activity` 在部分场景会崩） */
+/** 便捷访问语义扩展色（评分金、海报占位等）：`b8Colors().rating` */
+@Composable
+fun b8Colors(): B8ExtraColors = LocalB8ExtraColors.current
+
+/**
+ * 从任意 Context 找到宿主 Activity（Compose 里拿到的可能是 ContextThemeWrapper）。
+ */
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
 
-/**
- * 把状态栏 / 导航栏刷成主题背景色。
- *
- * `statusBarColor` 在 API 35 起已被系统忽略（强制 edge-to-edge），
- * 但低版本（Android 14 及以下）仍然依赖它，所以保留并抑制过时警告。
- */
 @Suppress("DEPRECATION")
 private fun Activity.applySystemBarBackground(background: Int) {
-    window.setBackgroundDrawable(ColorDrawable(background))
-    window.statusBarColor = background
-    window.navigationBarColor = background
+    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background))
+    // statusBarColor / navigationBarColor 在 API 35 起被系统忽略（强制 edge-to-edge），
+    // 低版本仍然依赖它给系统栏上色，因此保留并抑制弃用警告。
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        window.statusBarColor = background
+        window.navigationBarColor = background
+    }
 }

@@ -68,7 +68,7 @@ adb shell settings put global http_proxy 10.0.2.2:7897
 │           ├── MainActivity.kt       # Compose 入口（SplashScreen 等配置就绪再渲染）
 │           ├── MainViewModel.kt      # 启动期读取主题配置，避免主题闪烁
 │           ├── data/
-│           │   ├── remote/           # 网络层：TmdbApiService / safeApiCall / MovieMapper / 拦截器 / DTO
+│           │   ├── remote/           # 网络层：TmdbApiService / safeApiCall / MovieMapper / 拦截器（Auth + Retry） / DTO
 │           │   ├── local/            # 本地层：Room（entity / dao / db / Mapper）+ DataStore（配置项）
 │           │   └── repository/       # 仓库实现：TmdbMovieRepository / RoomFavoriteRepository / RoomSearchHistoryRepository / DataStoreSettingsRepository
 │           ├── domain/
@@ -83,12 +83,12 @@ adb shell settings put global http_proxy 10.0.2.2:7897
 │           ├── provider/             # 跨进程只读共享：MovieContentProvider + MovieProviderContract（供桌面小组件读取片单）
 │           ├── worker/               # 后台任务：WorkManager（定时扫描片单 / 按配置时间调度）
 │           ├── ui/
-│           │   ├── common/           # UiState + 通用状态视图
-│           │   ├── components/       # MovieListItem / PosterImage / VideoPlayer / PullToRefreshBox
+│           │   ├── common/           # UiState / StateViews（加载·空·错误三态）/ WindowSize（响应式断点）
+│           │   ├── components/       # MovieListItem / MoviePosterCard / PosterImage / Shimmer / Skeletons / Interactions / SharedElements / PullToRefreshBox
 │           │   ├── home/ search/ mylist/ detail/ settings/   # 5 个页面（detail 含分享卡片预览 ShareCardOverlay）
 │           │   ├── navigation/       # NavHost + 路由
-│           │   └── theme/
-│           └── util/                 # ImageUrlBuilder / DateUtils / ImageCacheManager / ShareCardGenerator / ShareCardStore / GallerySaver
+│           │   └── theme/            # Color / Dimens / Type / Shape / Theme（浅色·深色双调色板）
+│           └── util/                 # ImageUrlBuilder / RatingFormatter / DateUtils / ImageCacheManager / ShareCardGenerator / ShareCardStore / GallerySaver
 ├── widget/
 │   └── p1/                           # 独立伴生模块（另一个 APK）
 │       ├── build.gradle.kts          # applicationId = com.b8.movietracker.widget.p1
@@ -241,6 +241,19 @@ sealed interface UiState<out T> { Loading / Success<T> / Empty / Error }
 - 渲染性能：`WidgetUpdater` 用「数据指纹（来源 + 数量 + 每部影片 id/上映日期）」去重，数据没变就不重复 `updateAppWidget`（避免反复传 Bitmap）；去重表只放内存、不持久化，`onUpdate` 与手动刷新始终强制推送，避免 launcher 重建后一直显示「Widget loading…」。
 - 海报加载：模块内自建 `PosterLoader`（内存 `LruCache` + `cacheDir/widget_posters` 磁盘缓存 + 4s 超时），避免为一张缩略图引入 Coil 全套依赖；3 张海报并行下载，避免串行超时。
 
+### 13. 全局 UI 优化与多端适配（设计系统 + 响应式布局）
+
+- **设计令牌**：颜色集中在 `ui/theme/Color.kt`（浅色/深色双调色板 + `b8Colors()` 扩展语义色：rating / userRating / success / warning），尺寸集中在 `Dimens.kt`（`B8Spacing`：xxs→xxl；`B8Size`：海报、卡片、内容最大宽度等），排版与圆角在 `Type.kt` / `Shape.kt`。页面里不写 `Color(0x…)`、不写魔法 dp，深色模式只换调色板、不用改页面。
+- **加载体验**：「加载中」不再是居中转圈，而是与真实布局同构的**骨架屏**——`Shimmer`（线性渐变扫光）+ `Skeletons`（首页列表 / 网格 / 推荐区 / 详情页 / 我的片单 / 搜索各有对应骨架），数据到达时布局不跳动。
+- **三态收敛**：`ui/common/StateViews.kt` 统一 `LoadingView / EmptyView / ErrorView / StateScaffold`，空态用中性底色（不含「红牌警告」感），错误态才用 error 色；各页面只描述文案与动作。
+- **按压反馈**：`Modifier.pressable` = 水波纹 + 按下缩放（0.96），整卡/整行可点区域统一，列表、海报、按钮行为一致。
+- **共享元素转场**：`SharedElements.kt` + `posterModifier`，列表/推荐卡的海报在进入详情页时平滑放大为头图（`AnimatedContent`/`SharedTransitionLayout`），返回时收回。
+- **响应式断点**：`WindowSize.kt` 提供 `WindowWidth.Compact / Medium / Expanded`。首页：竖屏单列列表 + 推荐横滑；平板/横屏网格多列；横屏短屏（`screenHeightDp < 500`）自动回退单列并隐藏推荐区，避免「一屏只看得到半张海报」；宽屏下列表限宽 `720dp` 居中。详情页横屏自动切为「左海报 + 右信息」双栏。
+- **系统栏跟随主题**：`Theme.kt` 通过 `WindowCompat.getInsetsController` 让状态栏/导航栏图标与背景随 `ThemeMode` 切换（避免「App 深色 + 系统浅色」时的顶部白边）。
+- **评分语义**：TMDB 对未上映影片返回 `vote_average = 0.0`，统一由 `RatingFormatter` 输出「暂无评分」，不再显示「★ 0.0」。
+- **网络健壮性**：`RetryInterceptor` 对幂等 GET 的瞬时 IO 异常（SSL 握手被中断、DNS 抖动等）自动重试 2 次，用户不再因为一次抖动就看到整页错误。
+- **搜索历史**：只记录「输入停稳 900ms 后的完整关键词」（与 300ms 出结果的流分离），不再攒下 "D"、"Du" 这类半截词。
+
 ---
 
 ## 九、API Key 安全管理
@@ -271,4 +284,5 @@ local.properties（.gitignore 忽略）
 - ✅ 影视分享卡片（Canvas 合成卡片 + 系统分享 / 保存相册，FileProvider + MediaStore）
 - ✅ P1 桌面小组件（独立 `:widget:p1` 模块：双规格 RemoteViews + ContentProvider 只读共享 Room 片单）
 - ✅ P1 小组件交互与自动刷新（`b8://` DeepLink 跳转、WorkManager 6 小时定时刷新、一键刷新、缓存兜底、渲染去重）
-- ⬜ 打磨（错误重试 / 性能 / 打包）
+- ✅ 全局 UI 优化与多端适配（设计令牌 + 骨架屏 + 三态视图 + 按压反馈 + 共享元素转场 + 响应式布局 + 深色模式打磨）
+- ⬜ 打磨（性能分析 / 单元测试 / 发布打包）

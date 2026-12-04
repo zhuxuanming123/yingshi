@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    网络安全配置：
-    禁止明文 HTTP 流量（生产安全），只信任系统证书。
-    TMDB 接口走 HTTPS，符合此配置。
+    网络安全配置：默认禁止明文 HTTP 流量（生产安全），只信任系统证书。
+    TMDB 接口全部走 HTTPS，符合此配置。
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
