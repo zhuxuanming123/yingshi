@@ -9,6 +9,10 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,20 +22,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,29 +53,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.b8.movietracker.domain.model.Movie
-import com.b8.movietracker.ui.common.EmptyView
-import com.b8.movietracker.ui.common.ErrorView
-import com.b8.movietracker.ui.common.LoadingView
 import com.b8.movietracker.ui.common.UiState
+import com.b8.movietracker.ui.common.UiStateView
+import com.b8.movietracker.ui.common.WindowWidth
+import com.b8.movietracker.ui.common.rememberWindowWidth
+import com.b8.movietracker.ui.components.DetailSkeleton
 import com.b8.movietracker.ui.components.PosterImage
+import com.b8.movietracker.ui.components.sharedPosterModifier
+import com.b8.movietracker.ui.theme.B8Size
+import com.b8.movietracker.ui.theme.B8Spacing
+import com.b8.movietracker.ui.theme.b8Colors
 import com.b8.movietracker.util.GallerySaver
+import com.b8.movietracker.util.RatingFormatter
 import com.b8.movietracker.util.ShareCardStore
-import java.util.Locale
 
-/**
- * 影视详情页：海报、简介、预告片、想看/已看 + 评分 + 分享卡片。
- */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun DetailScreen(
     onBack: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -71,95 +92,90 @@ fun DetailScreen(
     val trailerKey by viewModel.trailerKey.collectAsStateWithLifecycle()
     val shareCardState by viewModel.shareCardState.collectAsStateWithLifecycle()
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
-    var showRatingDialog by remember { mutableStateOf(false) }
-    val context = LocalContext.current
 
-    // Android 9 及以下保存相册才需要存储权限；被拒绝时只提示，分享入口不受影响
+    val context = LocalContext.current
+    var showRatingDialog by remember { mutableStateOf(false) }
+
+    // 一次性提示（保存成功/失败/权限被拒）统一走 Toast
+    LaunchedEffect(userMessage) {
+        userMessage?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            viewModel.clearUserMessage()
+        }
+    }
+
+    // 保存到相册：Android 10 以下才需要存储权限，被拒绝时只提示，不阻断分享
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) viewModel.saveShareCard() else viewModel.notifyStoragePermissionDenied()
     }
 
-    LaunchedEffect(userMessage) {
-        userMessage?.let { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            viewModel.clearUserMessage()
+    Box(modifier = Modifier.fillMaxSize()) {
+        UiStateView(
+            state = uiState,
+            onRetry = viewModel::loadDetail,
+            loading = { DetailSkeleton() },
+        ) { movie ->
+            DetailContent(
+                movie = movie,
+                isWantToWatch = isWantToWatch,
+                isWatched = isWatched,
+                trailerKey = trailerKey,
+                onBack = onBack,
+                onToggleWantToWatch = viewModel::toggleWantToWatch,
+                onMarkWatched = { showRatingDialog = true },
+                onPlayTrailer = { key -> openTrailer(context, key) },
+                onShare = viewModel::generateShareCard,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+            )
         }
-    }
 
-    when (val state = uiState) {
-        is UiState.Loading -> LoadingView()
-        is UiState.Error -> ErrorView(state.message, viewModel::loadDetail)
-        is UiState.Empty -> EmptyView("影片不存在")
-        is UiState.Success -> DetailContent(
-            movie = state.data,
-            isWantToWatch = isWantToWatch,
-            isWatched = isWatched,
-            trailerKey = trailerKey,
-            onBack = onBack,
-            onToggleWantToWatch = viewModel::toggleWantToWatch,
-            onMarkWatched = { showRatingDialog = true },
-            onShare = viewModel::generateShareCard,
+        ShareCardOverlay(
+            state = shareCardState,
+            onDismiss = viewModel::dismissShareCard,
+            onRetry = viewModel::generateShareCard,
+            onShare = {
+                val ready = shareCardState as? ShareCardState.Ready
+                val movie = (uiState as? UiState.Success)?.data
+                if (ready != null && movie != null) launchShareSheet(context, movie, ready)
+            },
+            onSave = {
+                val needsPermission = GallerySaver.needsLegacyStoragePermission() &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    ) != PackageManager.PERMISSION_GRANTED
+                if (needsPermission) {
+                    storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                } else {
+                    viewModel.saveShareCard()
+                }
+            },
         )
     }
 
-    // 分享卡片浮层：生成中 / 预览导出 / 失败重试
-    ShareCardOverlay(
-        state = shareCardState,
-        onDismiss = viewModel::dismissShareCard,
-        onRetry = viewModel::generateShareCard,
-        onShare = {
-            val ready = shareCardState as? ShareCardState.Ready
-            val movie = (uiState as? UiState.Success)?.data
-            if (ready != null && movie != null) launchShareSheet(context, movie, ready)
-        },
-        onSave = {
-            val needsPermission = GallerySaver.needsLegacyStoragePermission() &&
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                ) != PackageManager.PERMISSION_GRANTED
-            if (needsPermission) {
-                storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            } else {
-                viewModel.saveShareCard()
-            }
-        },
-    )
-
-    // 标记「已看」弹窗
     if (showRatingDialog) {
         RatingDialog(
-            onConfirm = { rating, review ->
-                viewModel.markWatched(rating, review)
-                showRatingDialog = false
-            },
             onDismiss = { showRatingDialog = false },
+            onConfirm = { rating, review ->
+                showRatingDialog = false
+                viewModel.markWatched(rating, review)
+            },
         )
     }
 }
 
 /**
- * 调起系统分享面板。
+ * 详情主体。
  *
- * 走 FileProvider 的 content:// URI + FLAG_GRANT_READ_URI_PERMISSION，
- * 目标 App 只拿到这一次性的读权限，既不用申请存储权限，也不会暴露整个缓存目录。
+ * 响应式：
+ *   - 竖屏（Compact）：海报在上、信息在下，整页纵向滚动；
+ *   - 横屏/平板（Medium 及以上）：左侧固定海报、右侧信息独立滚动，
+ *     避免横屏时海报占满整屏高度、简介被挤到屏幕外。
  */
-private fun launchShareSheet(context: Context, movie: Movie, ready: ShareCardState.Ready) {
-    val uri: Uri = ShareCardStore.uri(context, ready.file)
-    val score = String.format(Locale.US, "%.1f", movie.voteAverage)
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "image/png"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_TEXT, "《${movie.title}》⭐ $score —— 来自 B8 影视追踪")
-        clipData = ClipData.newRawUri("share_card", uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(intent, "分享影片卡片"))
-}
-
-/** 详情内容 */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun DetailContent(
     movie: Movie,
@@ -169,134 +185,335 @@ private fun DetailContent(
     onBack: () -> Unit,
     onToggleWantToWatch: () -> Unit,
     onMarkWatched: () -> Unit,
+    onPlayTrailer: (String) -> Unit,
     onShare: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
-    val context = LocalContext.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(320.dp),
-        ) {
-            PosterImage(
-                posterUrl = movie.posterUrl,
-                contentDescription = movie.title,
-                modifier = Modifier.fillMaxSize(),
-            )
-            IconButton(
-                onClick = onBack,
+    val windowWidth = rememberWindowWidth()
+    val isWide = windowWidth != WindowWidth.COMPACT
+    val posterModifier = sharedPosterModifier(
+        sharedTransitionScope, animatedVisibilityScope, movie.id,
+    )
+
+    if (isWide) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Row(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp),
+                    .fillMaxSize()
+                    .padding(B8Spacing.md),
+                horizontalArrangement = Arrangement.spacedBy(B8Spacing.lg),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    tint = Color(0xFF333333),
-                )
-            }
-            // 分享入口：生成影片专属分享卡片（后半透明圆底保证在海报上也能看清）
-            IconButton(
-                onClick = onShare,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .background(Color(0x66000000), CircleShape),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Share,
-                    contentDescription = "生成分享卡片",
-                    tint = Color.White,
-                )
-            }
-        }
-
-        Column(Modifier.padding(16.dp)) {
-            Text(text = movie.title, style = MaterialTheme.typography.headlineMedium)
-
-            Spacer(Modifier.height(8.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "⭐ ${String.format(Locale.US, "%.1f", movie.voteAverage)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color(0xFFF57C00),
-                    fontWeight = FontWeight.Bold,
-                )
-                if (movie.releaseDate != null) {
-                    Spacer(Modifier.width(16.dp))
-                    Text(
-                        text = "上映：${movie.releaseDate}",
-                        style = MaterialTheme.typography.bodyMedium,
+                Box(
+                    modifier = Modifier
+                        .width(B8Size.detailPosterWidthLarge)
+                        .height(B8Size.detailPosterHeightLarge),
+                ) {
+                    PosterImage(
+                        posterUrl = movie.posterUrl,
+                        contentDescription = "${movie.title} 海报",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(posterModifier),
+                        shape = MaterialTheme.shapes.large,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(max = B8Size.detailPosterHeightLarge + 160.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    DetailBody(
+                        movie = movie,
+                        isWantToWatch = isWantToWatch,
+                        isWatched = isWatched,
+                        trailerKey = trailerKey,
+                        onToggleWantToWatch = onToggleWantToWatch,
+                        onMarkWatched = onMarkWatched,
+                        onPlayTrailer = onPlayTrailer,
+                        onShare = onShare,
                     )
                 }
             }
-
-            Spacer(Modifier.height(16.dp))
-
-            Text(text = "简介", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = movie.overview ?: "暂无简介",
-                style = MaterialTheme.typography.bodyMedium,
+            BackButton(
+                onBack = onBack,
+                modifier = Modifier
+                    .padding(B8Spacing.sm)
+                    .align(Alignment.TopStart),
             )
-
-            Spacer(Modifier.height(16.dp))
-
-            Text(text = "预告片", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            if (trailerKey != null) {
-                Button(
-                    onClick = {
-                        val intent = Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://www.youtube.com/watch?v=$trailerKey"),
-                        )
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+        }
+    } else {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                // 顶部头图：竖版海报不裁切拉伸，而是居中作为「卡片」浮在渐变底色上。
+                // 竖版海报（2:3）强行铺满整宽会被裁掉上下大半，露出难看的裁切边；
+                // 这里保留完整海报，两侧用主题色渐变过渡，深色模式下也不会突兀。
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(B8Size.detailHeroHeight)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            ),
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text("▶ 观看官方预告片")
+                    PosterImage(
+                        posterUrl = movie.posterUrl,
+                        contentDescription = "${movie.title} 海报",
+                        modifier = Modifier
+                            .width(B8Size.detailHeroPosterWidth)
+                            .height(B8Size.detailHeroHeight - 40.dp)
+                            .then(posterModifier),
+                        shape = MaterialTheme.shapes.large,
+                    )
                 }
-            } else {
-                Text(
-                    text = "暂无预告片",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray,
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
-
-            // 想看 / 已看 两个按钮
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(
-                    onClick = onToggleWantToWatch,
-                    modifier = Modifier.weight(1f),
+                Column(
+                    modifier = Modifier.padding(
+                        start = B8Spacing.md,
+                        end = B8Spacing.md,
+                        bottom = B8Spacing.xxl,
+                    ),
                 ) {
-                    Text(if (isWantToWatch) "✓ 想看" else "＋ 想看")
-                }
-                Button(
-                    onClick = onMarkWatched,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(if (isWatched) "✓ 已看" else "＋ 已看")
+                    DetailBody(
+                        movie = movie,
+                        isWantToWatch = isWantToWatch,
+                        isWatched = isWatched,
+                        trailerKey = trailerKey,
+                        onToggleWantToWatch = onToggleWantToWatch,
+                        onMarkWatched = onMarkWatched,
+                        onPlayTrailer = onPlayTrailer,
+                        onShare = onShare,
+                    )
                 }
             }
-
-            Spacer(Modifier.height(12.dp))
-
-            // 次要分享入口：按钮比图标更好发现，两者都进同一个生成流程
-            OutlinedButton(
-                onClick = onShare,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("📤 生成分享卡片")
-            }
+            BackButton(
+                onBack = onBack,
+                modifier = Modifier
+                    .padding(B8Spacing.sm)
+                    .align(Alignment.TopStart),
+            )
         }
     }
+}
+
+@Composable
+private fun DetailBody(
+    movie: Movie,
+    isWantToWatch: Boolean,
+    isWatched: Boolean,
+    trailerKey: String?,
+    onToggleWantToWatch: () -> Unit,
+    onMarkWatched: () -> Unit,
+    onPlayTrailer: (String) -> Unit,
+    onShare: () -> Unit,
+) {
+    val extra = b8Colors()
+
+    Text(
+        text = movie.title,
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Spacer(Modifier.height(B8Spacing.sm))
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(B8Spacing.sm),
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(
+                    if (RatingFormatter.hasRating(movie.voteAverage)) {
+                        extra.ratingContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                )
+                .padding(horizontal = B8Spacing.xs, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (RatingFormatter.hasRating(movie.voteAverage)) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = extra.rating,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                text = RatingFormatter.score(movie.voteAverage),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (RatingFormatter.hasRating(movie.voteAverage)) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+        movie.releaseDate?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                text = "上映 $it",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        movie.userRating?.let {
+            Text(
+                text = "我的评分 ${String.format("%.1f", it)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = extra.userRating,
+            )
+        }
+    }
+
+    Spacer(Modifier.height(B8Spacing.md))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Spacer(Modifier.height(B8Spacing.md))
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(B8Spacing.sm),
+    ) {
+        // 主次操作分明：未加入时「想看」是实心主按钮；加入后降级为描边（表示可取消）。
+        // 深色模式下两个实心按钮并排（棕红 + 砖红）会糊成一片，状态也分不清。
+        if (isWantToWatch) {
+            OutlinedButton(
+                onClick = onToggleWantToWatch,
+                modifier = Modifier.weight(1f),
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                ),
+            ) {
+                Text("✓ 已想看", color = MaterialTheme.colorScheme.primary)
+            }
+        } else {
+            Button(
+                onClick = onToggleWantToWatch,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("+ 想看")
+            }
+        }
+
+        if (isWatched) {
+            OutlinedButton(
+                onClick = onMarkWatched,
+                modifier = Modifier.weight(1f),
+                border = BorderStroke(1.dp, b8Colors().success.copy(alpha = 0.6f)),
+            ) {
+                Text("✓ 已看", color = b8Colors().success)
+            }
+        } else {
+            FilledTonalButton(
+                onClick = onMarkWatched,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("标记已看")
+            }
+        }
+        IconButton(onClick = onShare) {
+            Icon(
+                imageVector = Icons.Filled.Share,
+                contentDescription = "生成分享卡片",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+
+    Spacer(Modifier.height(B8Spacing.lg))
+
+    movie.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+        Text(
+            text = "剧情简介",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(B8Spacing.xs))
+        Text(
+            text = overview,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(B8Spacing.lg))
+    }
+
+    if (trailerKey != null) {
+        FilledTonalButton(
+            onClick = { onPlayTrailer(trailerKey) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PlayArrow,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(B8Spacing.xs))
+            Text("观看官方预告片")
+        }
+    } else {
+        TextButton(onClick = {}, enabled = false) {
+            Text("暂无预告片")
+        }
+    }
+}
+
+@Composable
+private fun BackButton(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onBack,
+        modifier = modifier
+            .background(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                shape = CircleShape,
+            ),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "返回",
+            tint = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+
+
+private fun openTrailer(context: Context, key: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$key"))
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(intent)
+}
+
+/**
+ * 系统分享面板：用 FileProvider 暴露缓存里的卡片 URI。
+ * 不申请存储权限——接收方只读一次流，Android 10+ 走分区存储完全够用。
+ */
+private fun launchShareSheet(context: Context, movie: Movie, ready: ShareCardState.Ready) {
+    val uri = ShareCardStore.uri(context, ready.file)
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/png"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(
+            Intent.EXTRA_TEXT,
+            "《${movie.title}》⭐ ${RatingFormatter.score(movie.voteAverage)} —— 来自 B8 影视追踪",
+        )
+        clipData = ClipData.newRawUri("share_card", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(
+        Intent.createChooser(shareIntent, "分享影片卡片")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
 }

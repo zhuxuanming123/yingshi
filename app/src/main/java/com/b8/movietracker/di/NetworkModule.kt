@@ -3,6 +3,7 @@ package com.b8.movietracker.di
 import com.b8.movietracker.BuildConfig
 import com.b8.movietracker.data.remote.ApiConfig
 import com.b8.movietracker.data.remote.AuthInterceptor
+import com.b8.movietracker.data.remote.RetryInterceptor
 import com.b8.movietracker.data.remote.TmdbApiService
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
@@ -49,8 +50,9 @@ object NetworkModule {
     /**
      * 提供 OkHttpClient。
      * 挂载：
-     *   1. AuthInterceptor —— 自动附加 api_key
-     *   2. HttpLoggingInterceptor —— 仅 Debug 下打印请求日志（生产环境关闭，避免泄露/性能损耗）
+     *   1. RetryInterceptor —— GET 瞬时 IO 错误自动重试（放在最外层，重试整条链路）
+     *   2. AuthInterceptor —— 自动附加 api_key
+     *   3. HttpLoggingInterceptor —— 仅 Debug 下打印请求日志（生产环境关闭，避免泄露/性能损耗）
      */
     @Provides
     @Singleton
@@ -58,6 +60,7 @@ object NetworkModule {
         val builder = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)  // 连接超时
             .readTimeout(15, TimeUnit.SECONDS)     // 读取超时
+            .addInterceptor(RetryInterceptor())
             .addInterceptor(authInterceptor)
 
         // 仅在 Debug 构建打印网络日志

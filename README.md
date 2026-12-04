@@ -18,6 +18,7 @@
 | 依赖注入 | Hilt |
 | 后台任务 | WorkManager |
 | 视频播放 | Media3 (ExoPlayer) |
+| 桌面小组件 | 独立模块 `:widget:p1`（AppWidgetProvider + RemoteViews + ContentProvider 只读共享） |
 
 ---
 
@@ -67,7 +68,7 @@ adb shell settings put global http_proxy 10.0.2.2:7897
 │           ├── MainActivity.kt       # Compose 入口（SplashScreen 等配置就绪再渲染）
 │           ├── MainViewModel.kt      # 启动期读取主题配置，避免主题闪烁
 │           ├── data/
-│           │   ├── remote/           # 网络层：TmdbApiService / safeApiCall / MovieMapper / 拦截器 / DTO
+│           │   ├── remote/           # 网络层：TmdbApiService / safeApiCall / MovieMapper / 拦截器（Auth + Retry） / DTO
 │           │   ├── local/            # 本地层：Room（entity / dao / db / Mapper）+ DataStore（配置项）
 │           │   └── repository/       # 仓库实现：TmdbMovieRepository / RoomFavoriteRepository / RoomSearchHistoryRepository / DataStoreSettingsRepository
 │           ├── domain/
@@ -79,14 +80,25 @@ adb shell settings put global http_proxy 10.0.2.2:7897
 │           ├── di/                   # Hilt：NetworkModule / RepositoryModule / DatabaseModule / DataStoreModule
 │           ├── notification/         # 通知：NotificationHelper（上映提醒）
 │           ├── player/               # 播放器：PlayerManager（ExoPlayer 封装）
+│           ├── provider/             # 跨进程只读共享：MovieContentProvider + MovieProviderContract（供桌面小组件读取片单）
 │           ├── worker/               # 后台任务：WorkManager（定时扫描片单 / 按配置时间调度）
 │           ├── ui/
-│           │   ├── common/           # UiState + 通用状态视图
-│           │   ├── components/       # MovieListItem / PosterImage / VideoPlayer
+│           │   ├── common/           # UiState / StateViews（加载·空·错误三态）/ WindowSize（响应式断点）
+│           │   ├── components/       # MovieListItem / MoviePosterCard / PosterImage / Shimmer / Skeletons / Interactions / SharedElements / PullToRefreshBox
 │           │   ├── home/ search/ mylist/ detail/ settings/   # 5 个页面（detail 含分享卡片预览 ShareCardOverlay）
 │           │   ├── navigation/       # NavHost + 路由
-│           │   └── theme/
-│           └── util/                 # ImageUrlBuilder / DateUtils / ImageCacheManager / ShareCardGenerator / ShareCardStore / GallerySaver
+│           │   └── theme/            # Color / Dimens / Type / Shape / Theme（浅色·深色双调色板）
+│           └── util/                 # ImageUrlBuilder / RatingFormatter / DateUtils / ImageCacheManager / ShareCardGenerator / ShareCardStore / GallerySaver
+├── widget/
+│   └── p1/                           # 独立伴生模块（另一个 APK）
+│       ├── build.gradle.kts          # applicationId = com.b8.movietracker.widget.p1
+│       └── src/main/
+│           ├── AndroidManifest.xml   # 两个 AppWidgetProvider + 演示页 + 读取权限声明
+│           ├── res/layout|xml|drawable|values/   # 小号 2×2 / 中号 4×3 布局与 widget 配置
+│           └── java/com/b8/movietracker/widget/p1/
+│               ├── data/             # WidgetRepository（读 ContentProvider）/ WidgetData / SampleData
+│               ├── widget/           # 两个 Provider + 基类（goAsync 刷新）/ WidgetRenderer / PosterLoader / WidgetIntents
+│               └── ui/               # WidgetDemoActivity（模块独立演示页）
 ```
 
 ---
@@ -213,6 +225,35 @@ sealed interface UiState<out T> { Loading / Success<T> / Empty / Error }
 - 权限降级：存储权限被拒时不阻断流程 —— Toast 提示「仍可通过「分享」发送卡片」，分享入口始终可用。
 - 顺带修掉的稳定性问题：首页推荐流是网络请求，断网/服务异常时异常会冲出 `stateIn` 把 ViewModel 协程打挂（表现为启动即闪退），已在 `recommendedMovies` 链路加 `catch { emit(emptyList()) }` 兜底。
 
+### 12. 桌面小组件（独立伴生模块 `:widget:p1`）
+
+- 模块形态：**独立 APK**（`applicationId = com.b8.movietracker.widget.p1`），与主 App 同时安装、可单独 `:widget:p1:assembleDebug` 演示；模块自带演示页 `WidgetDemoActivity`（Launcher 入口），可实时预览两款组件、切换示例数据、手动刷新桌面。
+- 两款组件（`AppWidgetProvider` + `RemoteViews`，未引入 Glance，保持模块零多余依赖）：
+  - 小号 2×2：待映影片数量 + 「点击打开我的片单」一键入口；
+  - 中号 4×3：标题栏（「即将上映」+ 总数 + 手动刷新）+ 3 条影片（海报 + 标题 + 「12月18日 上映」）+ 底部「在 App 中管理我的片单 ›」入口。
+- 数据读取：主 App 暴露**只读 `ContentProvider`**（`MovieContentProvider`，authority `com.b8.movietracker.provider`，`readPermission = com.b8.movietracker.permission.READ_MOVIES`，`protectionLevel="normal"`），只允许查询 `movies` / `movies/upcoming` 路径与白名单列，写操作一律抛 `UnsupportedOperationException`；小组件经 `content://com.b8.movietracker.provider/movies/upcoming` 跨进程读取 —— 未安装主 App / 无权限 / 无数据分别显示三套空态文案，不会出现空白。
+- 刷新与生命周期：刷新收敛到**唯一入口** `WidgetUpdater`（`Mutex` 串行，`goAsync()` 延长广播生命周期后切 IO 线程「读数据 → 并行下载海报 → `updateAppWidget`」）；`onUpdate / onEnabled` 触发刷新并按需登记定时任务，`onDisabled` 取消任务；开机时主 App 的 Provider 可能尚未就绪，读取失败会延迟 1.5s 重试一次。
+- 定时刷新：`WidgetRefreshScheduler` 用 `WorkManager` 登记 6 小时一次的 `PeriodicWorkRequest`（`enqueueUniquePeriodicWork(..., KEEP)`，唯一任务名 `widget_periodic_refresh`），只读 Provider 重算待映列表，不做额外网络请求。
+- 实时同步：主 App 每次写库（加入/移出想看、标记已看、编辑观影记录）后由 `WidgetSync` 向 `WidgetRefreshReceiver` 发送 `DATA_CHANGED` 显式广播，组件立即重读 Provider 刷新，无需等下一次定时任务。
+- 一键刷新：小号与中号标题栏都有刷新图标，点击发 `ACTION_REFRESH` 显式广播立即拉取；同一入口也供演示页的「刷新桌面组件」使用。
+- 点击跳转（DeepLink）：点击组件整体 / 底部入口 → `b8://mylist` 进入「我的片单」；点击单条影片 → `b8://detail/{movieId}` 直达详情页。主 App 侧 `AppNavHost` 用 `navDeepLink` 声明两条 deepLink，`MainActivity` 增加 `launchMode="singleTop"` + `onNewIntent` 处理（并用 `navigationRequest` 序号保证同一部影片连续点击也能再次跳转），App 已在后台时同样生效。
+- 失败兜底：`WidgetCache` 把每次成功读到的数据快照存进 SharedPreferences；读取主 App 失败（未安装 / 无权限 / Provider 未就绪）时回退到上一次缓存并标注「缓存数据」，不崩溃、不空白。
+- 渲染性能：`WidgetUpdater` 用「数据指纹（来源 + 数量 + 每部影片 id/上映日期）」去重，数据没变就不重复 `updateAppWidget`（避免反复传 Bitmap）；去重表只放内存、不持久化，`onUpdate` 与手动刷新始终强制推送，避免 launcher 重建后一直显示「Widget loading…」。
+- 海报加载：模块内自建 `PosterLoader`（内存 `LruCache` + `cacheDir/widget_posters` 磁盘缓存 + 4s 超时），避免为一张缩略图引入 Coil 全套依赖；3 张海报并行下载，避免串行超时。
+
+### 13. 全局 UI 优化与多端适配（设计系统 + 响应式布局）
+
+- **设计令牌**：颜色集中在 `ui/theme/Color.kt`（浅色/深色双调色板 + `b8Colors()` 扩展语义色：rating / userRating / success / warning），尺寸集中在 `Dimens.kt`（`B8Spacing`：xxs→xxl；`B8Size`：海报、卡片、内容最大宽度等），排版与圆角在 `Type.kt` / `Shape.kt`。页面里不写 `Color(0x…)`、不写魔法 dp，深色模式只换调色板、不用改页面。
+- **加载体验**：「加载中」不再是居中转圈，而是与真实布局同构的**骨架屏**——`Shimmer`（线性渐变扫光）+ `Skeletons`（首页列表 / 网格 / 推荐区 / 详情页 / 我的片单 / 搜索各有对应骨架），数据到达时布局不跳动。
+- **三态收敛**：`ui/common/StateViews.kt` 统一 `LoadingView / EmptyView / ErrorView / StateScaffold`，空态用中性底色（不含「红牌警告」感），错误态才用 error 色；各页面只描述文案与动作。
+- **按压反馈**：`Modifier.pressable` = 水波纹 + 按下缩放（0.96），整卡/整行可点区域统一，列表、海报、按钮行为一致。
+- **共享元素转场**：`SharedElements.kt` + `posterModifier`，列表/推荐卡的海报在进入详情页时平滑放大为头图（`AnimatedContent`/`SharedTransitionLayout`），返回时收回。
+- **响应式断点**：`WindowSize.kt` 提供 `WindowWidth.Compact / Medium / Expanded`。首页：竖屏单列列表 + 推荐横滑；平板/横屏网格多列；横屏短屏（`screenHeightDp < 500`）自动回退单列并隐藏推荐区，避免「一屏只看得到半张海报」；宽屏下列表限宽 `720dp` 居中。详情页横屏自动切为「左海报 + 右信息」双栏。
+- **系统栏跟随主题**：`Theme.kt` 通过 `WindowCompat.getInsetsController` 让状态栏/导航栏图标与背景随 `ThemeMode` 切换（避免「App 深色 + 系统浅色」时的顶部白边）。
+- **评分语义**：TMDB 对未上映影片返回 `vote_average = 0.0`，统一由 `RatingFormatter` 输出「暂无评分」，不再显示「★ 0.0」。
+- **网络健壮性**：`RetryInterceptor` 对幂等 GET 的瞬时 IO 异常（SSL 握手被中断、DNS 抖动等）自动重试 2 次，用户不再因为一次抖动就看到整页错误。
+- **搜索历史**：只记录「输入停稳 900ms 后的完整关键词」（与 300ms 出结果的流分离），不再攒下 "D"、"Du" 这类半截词。
+
 ---
 
 ## 九、API Key 安全管理
@@ -241,5 +282,7 @@ local.properties（.gitignore 忽略）
 - ✅ 设置中心与配置持久化（Jetpack DataStore：主题模式 / 提醒开关与时间 / 默认筛选 / 缓存清理）
 - ✅ 首页下拉刷新 + 列表分页加载（滑到底部自动加载下一页）
 - ✅ 影视分享卡片（Canvas 合成卡片 + 系统分享 / 保存相册，FileProvider + MediaStore）
-- ⬜ P1 桌面小组件（Glance + WorkManager）
-- ⬜ 打磨（错误重试 / 性能 / 打包）
+- ✅ P1 桌面小组件（独立 `:widget:p1` 模块：双规格 RemoteViews + ContentProvider 只读共享 Room 片单）
+- ✅ P1 小组件交互与自动刷新（`b8://` DeepLink 跳转、WorkManager 6 小时定时刷新、一键刷新、缓存兜底、渲染去重）
+- ✅ 全局 UI 优化与多端适配（设计令牌 + 骨架屏 + 三态视图 + 按压反馈 + 共享元素转场 + 响应式布局 + 深色模式打磨）
+- ⬜ 打磨（性能分析 / 单元测试 / 发布打包）

@@ -1,7 +1,12 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.b8.movietracker.ui.mylist
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,12 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -24,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,18 +38,25 @@ import com.b8.movietracker.domain.model.Genre
 import com.b8.movietracker.domain.statistics.WatchStatistics
 import com.b8.movietracker.ui.common.UiStateView
 import com.b8.movietracker.ui.components.MovieListItem
+import com.b8.movietracker.ui.components.MyListSkeleton
+import com.b8.movietracker.ui.components.sharedPosterModifier
+import com.b8.movietracker.ui.theme.B8Size
+import com.b8.movietracker.ui.theme.B8Spacing
+import com.b8.movietracker.ui.theme.b8Colors
 import java.util.Locale
 
 /**
- * 我的片单页：想看/已看 Tab + 观影统计 + 上映提醒状态。
+ * 我的片单：想看 / 已看两个 Tab，已看 Tab 顶部附带观影统计。
  *
- * 上映提醒的总开关与时间统一在「设置」页维护，本页只做状态展示并提供跳转入口，
+ * 上映提醒的开关**只在设置页**出现，这里只展示当前状态并给出跳转入口，
  * 避免同一条配置出现两个互相矛盾的开关。
  */
 @Composable
 fun MyListScreen(
     onMovieClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: MyListViewModel = hiltViewModel(),
 ) {
     val wantToWatch by viewModel.wantToWatch.collectAsStateWithLifecycle()
@@ -52,18 +66,38 @@ fun MyListScreen(
     val reminderEnabled by viewModel.reminderEnabled.collectAsStateWithLifecycle()
     val reminderTimeLabel by viewModel.reminderTimeLabel.collectAsStateWithLifecycle()
 
-    // 当前选中的 Tab：0=想看，1=已看
     var selectedTab by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
-        Text(
-            text = "我的片单",
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(16.dp),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = B8Spacing.md,
+                    end = B8Spacing.md,
+                    top = B8Spacing.md,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "我的片单",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "想看与已看，都记在这里",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
 
-        // 想看 / 已看 Tab（任务3）
-        TabRow(selectedTabIndex = selectedTab) {
+        TabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.primary,
+        ) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
@@ -76,45 +110,78 @@ fun MyListScreen(
             )
         }
 
-        // 已看 Tab 显示观影统计（任务4/5）
-        if (selectedTab == 1) {
-            StatsCard(statistics = statistics, genres = genres)
-        }
-
-        // 上映提醒：只展示当前配置 + 跳转设置，开关本身只在设置页出现
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (reminderEnabled) {
-                    "🔔 上映提醒已开启 · 每天 $reminderTimeLabel"
-                } else {
-                    "🔕 上映提醒未开启"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onOpenSettings) {
-                Text("去设置")
-            }
-        }
-
-        // 根据 Tab 展示对应列表
         val currentState = if (selectedTab == 0) wantToWatch else watched
+
         UiStateView(
             state = currentState,
-            onRetry = { /* 响应式数据源，无需手动重试 */ },
+            // 响应式数据源：重试即重新订阅，这里直接复用 ViewModel 的空实现
+            onRetry = { },
+            emptyTitle = if (selectedTab == 0) "还没有想看的影片" else "还没有已看的影片",
+            emptyDescription = if (selectedTab == 0) {
+                "去首页挑几部，点「想看」就会出现在这里"
+            } else {
+                "看完一部就在详情页标记「已看」，还能顺手打个分"
+            },
+            loading = { MyListSkeleton() },
         ) { movies ->
-            LazyColumn {
+            LazyColumn(contentPadding = PaddingValues(bottom = B8Spacing.lg)) {
+                if (selectedTab == 1) {
+                    item(key = "stats") {
+                        StatsCard(statistics = statistics, genres = genres)
+                    }
+                }
+                item(key = "reminder") {
+                    ReminderRow(
+                        reminderEnabled = reminderEnabled,
+                        reminderTimeLabel = reminderTimeLabel,
+                        onOpenSettings = onOpenSettings,
+                    )
+                }
                 items(movies, key = { it.id }) { movie ->
-                    MovieListItem(movie = movie, onClick = { onMovieClick(movie.id) })
-                    HorizontalDivider()
+                    MovieListItem(
+                        movie = movie,
+                        onClick = { onMovieClick(movie.id) },
+                        posterModifier = sharedPosterModifier(
+                            sharedTransitionScope, animatedVisibilityScope, movie.id,
+                        ),
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(
+                            start = B8Size.listPosterWidth + B8Spacing.md * 2,
+                        ),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReminderRow(
+    reminderEnabled: Boolean,
+    reminderTimeLabel: String,
+    onOpenSettings: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = B8Spacing.md, vertical = B8Spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (reminderEnabled) {
+                "上映提醒已开启 · 每天 $reminderTimeLabel"
+            } else {
+                "上映提醒未开启"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onOpenSettings) {
+            Text("去设置")
         }
     }
 }
@@ -123,27 +190,49 @@ fun MyListScreen(
 @Composable
 private fun StatsCard(statistics: WatchStatistics, genres: List<Genre>) {
     val genreNameMap = remember(genres) { genres.associate { it.id to it.name } }
+    val extra = b8Colors()
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = B8Spacing.md, vertical = B8Spacing.sm),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        shape = MaterialTheme.shapes.medium,
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(B8Spacing.md)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                StatItem(value = "${statistics.totalWatched}", label = "已看总数")
-                StatItem(value = String.format(Locale.US, "%.1f", statistics.averageRating), label = "平均评分")
-                StatItem(value = "${statistics.watchedThisMonth}", label = "本月观影")
+                StatItem(
+                    value = "${statistics.totalWatched}",
+                    label = "已看总数",
+                    valueColor = MaterialTheme.colorScheme.onSurface,
+                )
+                StatItem(
+                    value = String.format(Locale.US, "%.1f", statistics.averageRating),
+                    label = "平均评分",
+                    valueColor = extra.rating,
+                )
+                StatItem(
+                    value = "${statistics.watchedThisMonth}",
+                    label = "本月观影",
+                    valueColor = MaterialTheme.colorScheme.onSurface,
+                )
             }
 
-            // 类型分布（top 3）
             if (statistics.genreDistribution.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Text(text = "类型分布", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(B8Spacing.sm))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(B8Spacing.sm))
+                Text(
+                    text = "类型分布",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(B8Spacing.xxs))
                 statistics.genreDistribution.entries
                     .sortedByDescending { it.value }
                     .take(3)
@@ -151,6 +240,7 @@ private fun StatsCard(statistics: WatchStatistics, genres: List<Genre>) {
                         Text(
                             text = "${genreNameMap[genreId] ?: "其他"}：$count 部",
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
             }
@@ -159,9 +249,18 @@ private fun StatsCard(statistics: WatchStatistics, genres: List<Genre>) {
 }
 
 @Composable
-private fun StatItem(value: String, label: String) {
+private fun StatItem(value: String, label: String, valueColor: androidx.compose.ui.graphics.Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, style = MaterialTheme.typography.headlineSmall)
-        Text(text = label, style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
