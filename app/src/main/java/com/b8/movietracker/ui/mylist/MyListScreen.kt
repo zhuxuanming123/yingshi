@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -24,6 +25,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +38,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.b8.movietracker.domain.model.Genre
 import com.b8.movietracker.domain.statistics.WatchStatistics
+import com.b8.movietracker.ui.common.ListScrollPerf
+import com.b8.movietracker.ui.common.LocalListScrolling
 import com.b8.movietracker.ui.common.UiStateView
 import com.b8.movietracker.ui.components.MovieListItem
 import com.b8.movietracker.ui.components.MyListSkeleton
@@ -124,20 +128,26 @@ fun MyListScreen(
             },
             loading = { MyListSkeleton() },
         ) { movies ->
-            LazyColumn(contentPadding = PaddingValues(bottom = B8Spacing.lg)) {
+            val listState = rememberLazyListState()
+            val scrolling = ListScrollPerf(listState)
+            CompositionLocalProvider(LocalListScrolling provides scrolling) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(bottom = B8Spacing.lg),
+            ) {
                 if (selectedTab == 1) {
-                    item(key = "stats") {
+                    item(key = "stats", contentType = "stats") {
                         StatsCard(statistics = statistics, genres = genres)
                     }
                 }
-                item(key = "reminder") {
+                item(key = "reminder", contentType = "reminder") {
                     ReminderRow(
                         reminderEnabled = reminderEnabled,
                         reminderTimeLabel = reminderTimeLabel,
                         onOpenSettings = onOpenSettings,
                     )
                 }
-                items(movies, key = { it.id }) { movie ->
+                items(movies, key = { it.id }, contentType = { "movie" }) { movie ->
                     MovieListItem(
                         movie = movie,
                         onClick = { onMovieClick(movie.id) },
@@ -153,6 +163,7 @@ fun MyListScreen(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                     )
                 }
+            }
             }
         }
     }

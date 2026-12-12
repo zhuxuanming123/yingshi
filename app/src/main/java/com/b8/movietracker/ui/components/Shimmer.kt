@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.b8.movietracker.ui.common.LocalListScrolling
 
 /**
  * 骨架屏「扫光」效果。
@@ -34,6 +35,21 @@ fun ShimmerBox(
     modifier: Modifier = Modifier,
     shape: Shape = MaterialTheme.shapes.small,
 ) {
+    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+    val highlight = MaterialTheme.colorScheme.surfaceContainerLowest
+
+    // 列表快速滑动时不要跑「无限扫光」动画：
+    // 一屏十几个骨架屏各自跑一个 infiniteTransition，每帧都要重绘，
+    // 是滑动掉帧的主要来源之一。滑动中改为静态底色，停下来再恢复扫光。
+    if (LocalListScrolling.current) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(base),
+        )
+        return
+    }
+
     val transition = rememberInfiniteTransition(label = "shimmer")
     val progress by transition.animateFloat(
         initialValue = 0f,
@@ -44,8 +60,6 @@ fun ShimmerBox(
         ),
         label = "shimmerProgress",
     )
-    val base = MaterialTheme.colorScheme.surfaceContainerHigh
-    val highlight = MaterialTheme.colorScheme.surfaceContainerLowest
 
     Box(
         modifier = modifier

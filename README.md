@@ -285,11 +285,25 @@ local.properties（.gitignore 忽略）
 - ✅ P1 桌面小组件（独立 `:widget:p1` 模块：双规格 RemoteViews + ContentProvider 只读共享 Room 片单）
 - ✅ P1 小组件交互与自动刷新（`b8://` DeepLink 跳转、WorkManager 6 小时定时刷新、一键刷新、缓存兜底、渲染去重）
 - ✅ 全局 UI 优化与多端适配（设计令牌 + 骨架屏 + 三态视图 + 按压反馈 + 共享元素转场 + 响应式布局 + 深色模式打磨）
+- ✅ 性能优化与内存泄漏治理（列表滑动暂停图片加载 + Coil 缓存分级 + 分享任务可取消 + 启动路径瘦身，见 [docs/performance.md](docs/performance.md)）
 - ⬜ 打磨（性能分析 / 单元测试 / 发布打包）
 
 ---
 
-## 十一、分支与协作约定
+## 十一、性能与稳定性要点
+
+完整说明与实测数据见 **[docs/performance.md](docs/performance.md)**，这里只列结论：
+
+- **列表**：Compose 没有 RecyclerView，用「稳定 key + `@Immutable` + `contentType`」实现局部刷新与复用；
+  滑动中通过 `LocalListScrolling` 暂停图片请求与骨架屏动画，停止后恢复（`ui/common/ScrollPerf.kt`）。
+- **图片**：内存缓存 25%（低内存设备 15%）、磁盘 200MB、低内存设备 RGB_565、按组件尺寸解码。
+- **内存**：分享卡片合成任务可取消（`shareJob` + `onCleared`），临时 PNG 24 小时自动清理。
+- **启动**：提醒订阅（DataStore → WorkManager）推迟到首帧后 1.2s，不再抢首屏 CPU。
+- **实测**：滑动结束后 Native Heap −28.6%、PSS −5.1%；模拟器帧率抖动过大，不作为结论依据。
+
+---
+
+## 十二、分支与协作约定
 
 | 改动范围 | 落点分支 |
 |---|---|

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -47,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.b8.movietracker.domain.model.Movie
+import com.b8.movietracker.ui.common.ListScrollPerf
+import com.b8.movietracker.ui.common.LocalListScrolling
 import com.b8.movietracker.ui.common.UiState
 import com.b8.movietracker.ui.common.UiStateView
 import com.b8.movietracker.ui.common.WindowWidth
@@ -211,7 +215,10 @@ private fun MovieList(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
+    // 滑动中暂停图片加载 / 骨架屏动画（见 ScrollPerf.kt）
+    val scrolling = ListScrollPerf(listState)
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        CompositionLocalProvider(LocalListScrolling provides scrolling) {
         LazyColumn(
             state = listState,
             // 横屏时列表铺满 2280px 会一行只有一条、右侧大片空白，
@@ -223,7 +230,7 @@ private fun MovieList(
             contentPadding = PaddingValues(bottom = B8Spacing.lg),
         ) {
         if (recommendations.isNotEmpty()) {
-            item(key = "recommend_section") {
+            item(key = "recommend_section", contentType = "recommend") {
                 RecommendSection(
                     movies = recommendations,
                     onMovieClick = onMovieClick,
@@ -232,7 +239,9 @@ private fun MovieList(
                 )
             }
         }
-        items(movies, key = { it.id }) { movie ->
+        // contentType 让 LazyColumn 把「同一种布局」的条目归到同一个复用槽位，
+        // 复用 item 组合时不必丢弃父节点与 LayoutNode，减少 inflate/测量次数。
+        items(movies, key = { it.id }, contentType = { "movie" }) { movie ->
             MovieListItem(
                 movie = movie,
                 onClick = { onMovieClick(movie.id) },
@@ -246,8 +255,9 @@ private fun MovieList(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
             )
         }
-        item(key = "load_more_footer") {
+        item(key = "load_more_footer", contentType = "footer") {
             LoadMoreFooter(isLoadingMore = isLoadingMore, hasMore = hasMore)
+        }
         }
         }
     }
@@ -265,8 +275,12 @@ private fun MovieGrid(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
+    val gridState = rememberLazyGridState()
+    val scrolling = ListScrollPerf(gridState)
+    CompositionLocalProvider(LocalListScrolling provides scrolling) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
+        state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = B8Spacing.md,
@@ -278,7 +292,7 @@ private fun MovieGrid(
         verticalArrangement = Arrangement.spacedBy(B8Spacing.md),
     ) {
         if (recommendations.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            item(span = { GridItemSpan(maxLineSpan) }, contentType = "recommend") {
                 RecommendSection(
                     movies = recommendations,
                     onMovieClick = onMovieClick,
@@ -287,7 +301,7 @@ private fun MovieGrid(
                 )
             }
         }
-        items(movies, key = { it.id }) { movie ->
+        items(movies, key = { it.id }, contentType = { "grid_movie" }) { movie ->
             MoviePosterCard(
                 movie = movie,
                 onClick = { onMovieClick(movie.id) },
@@ -298,9 +312,10 @@ private fun MovieGrid(
                 posterHeight = if (columns == 2) 210.dp else 190.dp,
             )
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "footer") {
             LoadMoreFooter(isLoadingMore = isLoadingMore, hasMore = hasMore)
         }
+    }
     }
 }
 

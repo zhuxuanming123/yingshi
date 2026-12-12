@@ -1,5 +1,7 @@
 package com.b8.movietracker.domain.model
 
+import androidx.compose.runtime.Immutable
+
 /**
  * 筛选条件（任务1：多维度组合筛选）。
  *
@@ -9,6 +11,7 @@ package com.b8.movietracker.domain.model
  *   - yearRange  上映年份范围（如 2010..2020，null = 不限）
  *   - sortBy     排序方式
  */
+@Immutable
 data class FilterCriteria(
     val genreIds: List<Int> = emptyList(),
     val minVote: Double? = null,

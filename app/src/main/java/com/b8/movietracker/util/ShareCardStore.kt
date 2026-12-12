@@ -24,11 +24,25 @@ object ShareCardStore {
 
     private const val SHARE_DIR = "share"
 
+    /** 分享卡片保留时长：超过 24 小时视为可回收 */
+    private const val CARD_MAX_AGE_MS = 24L * 60 * 60 * 1000
+
     /** 生成一个本次分享专用、不会互相覆盖的文件名 */
     fun newCacheFile(context: Context, movieId: Long): File {
         val dir = File(context.cacheDir, SHARE_DIR)
         if (!dir.exists()) dir.mkdirs()
+        // 每次生成前顺手清掉过期卡片：cacheDir 不一定会被系统及时清理，
+        // 大量 PNG 会白占用户存储（一张 1080×1440 的 PNG 约 1~3MB）。
+        prune(dir)
         return File(dir, "b8_movie_${movieId}_${System.currentTimeMillis()}.png")
+    }
+
+    /** 清掉超过 [maxAgeMs]（默认 24 小时）的旧分享卡片，避免缓存目录无限增长 */
+    private fun prune(dir: File, maxAgeMs: Long = CARD_MAX_AGE_MS) {
+        val deadline = System.currentTimeMillis() - maxAgeMs
+        dir.listFiles()
+            ?.filter { it.isFile && it.lastModified() < deadline }
+            ?.forEach { runCatching { it.delete() } }
     }
 
     /** 把位图写成 PNG，返回写好的文件（IO 线程） */

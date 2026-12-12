@@ -1,5 +1,7 @@
 package com.b8.movietracker.ui.common
 
+import androidx.compose.runtime.Immutable
+
 /**
  * 统一的 UI 状态封装（任务3：加载态 / 空态 / 错误态）。
  *
@@ -13,14 +15,18 @@ package com.b8.movietracker.ui.common
 sealed interface UiState<out T> {
 
     /** 加载中 */
+    @Immutable
     data object Loading : UiState<Nothing>
 
     /** 加载成功，携带数据 */
+    @Immutable
     data class Success<T>(val data: T) : UiState<T>
 
     /** 加载成功但数据为空 */
+    @Immutable
     data object Empty : UiState<Nothing>
 
     /** 加载失败，携带错误信息 */
+    @Immutable
     data class Error(val message: String) : UiState<Nothing>
 }

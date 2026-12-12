@@ -13,6 +13,8 @@ import com.b8.movietracker.util.ShareCardGenerator
 import com.b8.movietracker.util.ShareCardStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +63,15 @@ class DetailViewModel @Inject constructor(
     /** 是否正在生成，避免连点生成多张 */
     private val isGenerating: Boolean
         get() = _shareCardState.value is ShareCardState.Generating
+
+    /**
+     * 分享卡片生成任务。
+     *
+     * 单独持有引用，是为了能在「用户关掉预览」或「页面销毁」时 cancel：
+     * 否则合成一张 1080×1440 的 Bitmap 会一直跑完（即使没人要了），
+     * 白白占用 CPU 与堆内存，属于典型的后台任务泄漏。
+     */
+    private var shareJob: Job? = null
 
     init {
         loadDetail()
@@ -139,16 +150,22 @@ class DetailViewModel @Inject constructor(
         if (isGenerating) return
         val movie = (_uiState.value as? UiState.Success)?.data ?: return
 
-        viewModelScope.launch {
+        // 前一次生成若还在跑（例如用户连点），先取消，避免并发合成两张大图
+        shareJob?.cancel()
+        shareJob = viewModelScope.launch {
             _shareCardState.value = ShareCardState.Generating
             runCatching {
                 val bitmap = ShareCardGenerator.generate(context, movie)
+                // 生成过程中用户可能已经关掉预览 / 退出页面，及时止损
+                coroutineContext.ensureActive()
                 val file = ShareCardStore.newCacheFile(context, movie.id)
                 ShareCardStore.write(bitmap, file)
                 ShareCardState.Ready(bitmap, file)
             }.onSuccess { ready ->
                 _shareCardState.value = ready
             }.onFailure { error ->
+                // CancellationException 不当作错误提示（用户主动关闭时属正常路径）
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 _shareCardState.value = ShareCardState.Error(
                     error.message?.takeIf { it.isNotBlank() } ?: "分享卡片生成失败，请重试",
                 )
@@ -158,6 +175,8 @@ class DetailViewModel @Inject constructor(
 
     /** 关闭预览 / 取消生成 */
     fun dismissShareCard() {
+        shareJob?.cancel()
+        shareJob = null
         _shareCardState.value = ShareCardState.Idle
     }
 
@@ -188,5 +207,18 @@ class DetailViewModel @Inject constructor(
 
     fun clearUserMessage() {
         _userMessage.value = null
+    }
+
+    /**
+     * 页面销毁时的统一清理（内存泄漏治理）。
+     *
+     * viewModelScope 会随 ViewModel 自动取消，但分享任务持有的 Bitmap 引用
+     * 需要主动断开，否则大图会一直被 ShareCardState 引着，直到 GC 被动回收。
+     */
+    override fun onCleared() {
+        shareJob?.cancel()
+        shareJob = null
+        _shareCardState.value = ShareCardState.Idle
+        super.onCleared()
     }
 }

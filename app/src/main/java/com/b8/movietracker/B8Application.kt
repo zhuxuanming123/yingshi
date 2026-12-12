@@ -1,6 +1,9 @@
 package com.b8.movietracker
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil.ImageLoader
@@ -13,6 +16,7 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -49,7 +53,22 @@ class B8Application : Application(), ImageLoaderFactory, Configuration.Provider 
 
     override fun onCreate() {
         super.onCreate()
-        observeReminderSettings()
+        // 冷启动优化：提醒订阅不属于「首屏必需」路径。
+        // 同步启动会立刻初始化 DataStore 读盘 + WorkManager（后者内部还要起线程池、
+        // 读 SQLite、注册系统闹钟），实测占掉启动关键路径上百毫秒。
+        // 推迟到首帧绘制之后再做，用户感知不到，任务也照常按配置调度。
+        applicationScope.launch {
+            delay(STARTUP_DEFER_MS)
+            observeReminderSettings()
+        }
+    }
+
+    private companion object {
+        /** 冷启动时把非关键初始化推迟这么久（首帧 + 首屏请求发出之后） */
+        const val STARTUP_DEFER_MS = 1_200L
+
+        /** 图片磁盘缓存上限：200MB */
+        const val DISK_CACHE_BYTES = 200L * 1024 * 1024
     }
 
     /**
@@ -89,19 +108,28 @@ class B8Application : Application(), ImageLoaderFactory, Configuration.Provider 
     }
 
     override fun newImageLoader(): ImageLoader {
-        // 内存缓存：占应用可用内存的 25%（防止 OOM）
+        val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val lowRam = activityManager.isLowRamDevice
+
+        // 内存缓存：普通设备占可用内存 25%，低内存设备降到 15%
+        // （把剩下的预算留给 List 数据、Bitmap 峰值与 Compose 本身，避免 LMK 杀进程）
         val memoryCache = MemoryCache.Builder(this)
-            .maxSizePercent(0.25)
+            .maxSizePercent(if (lowRam) 0.15 else 0.25)
             .build()
-        // 磁盘缓存：200MB
+        // 磁盘缓存：200MB 封顶，Coil 内部按 LRU 淘汰，设置页的「缓存大小/一键清理」直接读它
         val diskCache = DiskCache.Builder()
             .directory(cacheDir.resolve("image_cache"))
-            .maxSizeBytes(200L * 1024 * 1024)
+            .maxSizeBytes(DISK_CACHE_BYTES)
             .build()
         return ImageLoader.Builder(this)
             .memoryCache(memoryCache)
             .diskCache(diskCache)
-            .crossfade(true)
+            // 淡入 150ms：比默认 100ms 稍长，避免列表滚动时大量图片「硬切」造成的闪烁感
+            .crossfade(150)
+            // 低内存设备用 RGB_565：每像素 2 字节（ARGB_8888 是 4 字节）。
+            // 海报都是不透明 JPEG，视觉差异几乎不可见，但一张 500×750 的海报
+            // 解码后内存从 ~1.4MB 降到 ~0.7MB，是最直接的抗 OOM 手段。
+            .bitmapConfig(if (lowRam) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888)
             .build()
     }
 

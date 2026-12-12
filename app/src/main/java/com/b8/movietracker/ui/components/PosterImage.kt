@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import com.b8.movietracker.R
+import com.b8.movietracker.ui.common.LocalListScrolling
 import com.b8.movietracker.ui.theme.b8Colors
 
 /**
@@ -43,6 +44,8 @@ fun PosterImage(
     shape: Shape = MaterialTheme.shapes.small,
 ) {
     val extra = b8Colors()
+    // 列表滑动中：不再为新出现的条目发起图片请求（详情页等非列表场景恒为 false）
+    val scrolling = LocalListScrolling.current
     var loaded by remember(posterUrl) { mutableStateOf(false) }
     var failed by remember(posterUrl) { mutableStateOf(false) }
 
@@ -52,28 +55,31 @@ fun PosterImage(
             .background(extra.posterPlaceholder),
         contentAlignment = Alignment.Center,
     ) {
-        if (posterUrl.isNullOrBlank()) {
-            PosterFallbackIcon()
-        } else {
-            AsyncImage(
-                model = posterUrl,
-                contentDescription = contentDescription,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = contentScale,
-                onState = { state ->
-                    when (state) {
-                        is AsyncImagePainter.State.Success -> loaded = true
-                        is AsyncImagePainter.State.Error -> failed = true
-                        else -> Unit
-                    }
-                },
-            )
-            // 加载中盖一层扫光，加载完成/失败后移除
-            if (!loaded && !failed) {
-                ShimmerBox(modifier = Modifier.fillMaxSize(), shape = shape)
-            }
-            if (failed) {
-                PosterFallbackIcon()
+        when {
+            posterUrl.isNullOrBlank() -> PosterFallbackIcon()
+            // 滑动中且本次进入组合时还没加载过：只留静态占位，等滑动结束再真正加载
+            scrolling && !loaded && !failed -> Unit
+            else -> {
+                AsyncImage(
+                    model = posterUrl,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = contentScale,
+                    onState = { state ->
+                        when (state) {
+                            is AsyncImagePainter.State.Success -> loaded = true
+                            is AsyncImagePainter.State.Error -> failed = true
+                            else -> Unit
+                        }
+                    },
+                )
+                // 加载中盖一层扫光，加载完成/失败后移除
+                if (!loaded && !failed) {
+                    ShimmerBox(modifier = Modifier.fillMaxSize(), shape = shape)
+                }
+                if (failed) {
+                    PosterFallbackIcon()
+                }
             }
         }
     }

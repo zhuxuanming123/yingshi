@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,6 +25,7 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +34,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.b8.movietracker.ui.common.ListScrollPerf
+import com.b8.movietracker.ui.common.LocalListScrolling
 import com.b8.movietracker.ui.common.UiStateView
 import com.b8.movietracker.ui.components.MovieListItem
 import com.b8.movietracker.ui.components.SearchSkeleton
@@ -120,8 +124,14 @@ fun SearchScreen(
             },
             loading = { SearchSkeleton() },
         ) { movies ->
-            LazyColumn(contentPadding = PaddingValues(bottom = B8Spacing.lg)) {
-                items(movies, key = { it.id }) { movie ->
+            val listState = rememberLazyListState()
+            val scrolling = ListScrollPerf(listState)
+            CompositionLocalProvider(LocalListScrolling provides scrolling) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(bottom = B8Spacing.lg),
+            ) {
+                items(movies, key = { it.id }, contentType = { "movie" }) { movie ->
                     MovieListItem(
                         movie = movie,
                         onClick = { onMovieClick(movie.id) },
@@ -137,6 +147,7 @@ fun SearchScreen(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                     )
                 }
+            }
             }
         }
     }
