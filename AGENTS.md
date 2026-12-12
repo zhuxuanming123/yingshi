@@ -15,7 +15,13 @@
 
 ## 二、构建与验证
 
-仓库**不带 `gradlew`**，用本机 Gradle 8.7 发行版（JDK 17+ 编译目标，本机 JDK 24）：
+仓库自带 Gradle Wrapper（Gradle 8.7，`gradlew.bat` 可跨机器复用；`distributionUrl` 指向腾讯镜像），Android Studio 直接 Sync 即可：
+
+```powershell
+cmd /c ".\gradlew.bat :app:assembleDebug --console=plain 2>&1"
+```
+
+也可用本机 Gradle 8.7 发行版（JDK 17+ 编译目标，本机 JDK 24）：
 
 ```powershell
 cmd /c '"C:\Users\86137\.gradle\wrapper\dists\gradle-8.7-bin\af3un6e4ivqgjcdo5lfa5efog\gradle-8.7\bin\gradle.bat" :app:assembleDebug --console=plain 2>&1'
