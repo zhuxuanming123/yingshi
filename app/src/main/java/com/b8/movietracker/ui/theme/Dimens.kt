@@ -41,6 +41,10 @@ object B8Size {
     val recommendCardWidth = 108.dp
     val recommendCardHeight = 162.dp
 
+    /** 详情页「相似推荐」卡片（比首页推荐略窄，避免一屏只放得下两张） */
+    val similarCardWidth = 96.dp
+    val similarCardHeight = 144.dp
+
     /** 详情页海报（竖屏） */
     val detailPosterHeight = 340.dp
 

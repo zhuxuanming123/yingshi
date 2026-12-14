@@ -7,6 +7,7 @@ import com.b8.movietracker.domain.filter.FilterEngine
 import com.b8.movietracker.domain.model.FilterCriteria
 import com.b8.movietracker.domain.model.Genre
 import com.b8.movietracker.domain.model.Movie
+import com.b8.movietracker.domain.model.MovieDetail
 import com.b8.movietracker.domain.repository.MovieRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -33,10 +34,10 @@ class TmdbMovieRepository @Inject constructor(
         emit(response.results.map(MovieMapper::toMovie))
     }.flowOn(Dispatchers.IO)
 
-    /** 电影详情 */
-    override fun getMovieDetail(movieId: Long): Flow<Movie> = flow {
+    /** 电影详情（含演职员、相似推荐，一次请求拿全详情页数据） */
+    override fun getMovieDetail(movieId: Long): Flow<MovieDetail> = flow {
         val detail = safeApiCall { apiService.getMovieDetail(movieId) }
-        emit(MovieMapper.toMovie(detail))
+        emit(MovieMapper.toMovieDetail(detail))
     }.flowOn(Dispatchers.IO)
 
     /** 搜索电影 */

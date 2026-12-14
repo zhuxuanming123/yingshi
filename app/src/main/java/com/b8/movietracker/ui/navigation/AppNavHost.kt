@@ -217,6 +217,10 @@ fun MovieTrackerApp(
                 ) {
                     DetailScreen(
                         onBack = { navController.popBackStack() },
+                        onMovieClick = { movieId ->
+                            // 相似推荐点进去：压一层新详情页，返回时回到上一部
+                            navController.navigate(Routes.detail(movieId))
+                        },
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = this,
                     )

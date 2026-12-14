@@ -55,13 +55,13 @@ interface TmdbApiService {
     /**
      * 获取影片详情。
      * @param movieId 影片 ID（路径参数，用 @Path 注入）
-     * @param appendToResponse 追加返回演员、预告片等数据，减少请求次数
+     * @param appendToResponse 追加返回演员、预告片、相似影片等数据，一次请求拿全详情页所需内容
      */
     @GET("movie/{movie_id}")
     suspend fun getMovieDetail(
         @Path("movie_id") movieId: Long,
         @Query("language") language: String = ApiConfig.DEFAULT_LANGUAGE,
-        @Query("append_to_response") appendToResponse: String = "credits,videos",
+        @Query("append_to_response") appendToResponse: String = "credits,videos,similar",
     ): MovieDetailDto
 
     /** 获取影片视频列表（预告片/花絮等，任务：预告片播放） */

@@ -3,6 +3,7 @@ package com.b8.movietracker.domain.repository
 import com.b8.movietracker.domain.model.FilterCriteria
 import com.b8.movietracker.domain.model.Genre
 import com.b8.movietracker.domain.model.Movie
+import com.b8.movietracker.domain.model.MovieDetail
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -18,8 +19,8 @@ interface MovieRepository {
     /** 获取热门影片列表（page 从 1 开始，用于首页分页加载） */
     fun getPopularMovies(page: Int = 1): Flow<List<Movie>>
 
-    /** 获取影片详情 */
-    fun getMovieDetail(movieId: Long): Flow<Movie>
+    /** 获取影片详情（含演职员、相似推荐等详情页扩展信息） */
+    fun getMovieDetail(movieId: Long): Flow<MovieDetail>
 
     /** 按关键词搜索影片 */
     fun searchMovies(query: String): Flow<List<Movie>>

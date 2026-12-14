@@ -23,4 +23,16 @@ object ImageUrlBuilder {
         if (path.isNullOrBlank()) return null
         return ApiConfig.IMAGE_BASE_URL + size + path
     }
+
+    /**
+     * 拼接演员头像完整地址。
+     * TMDB 的 profile 尺寸与海报不同，用 [ApiConfig.ImageSize.PROFILE]（w185）。
+     */
+    fun buildProfileUrl(
+        path: String?,
+        size: String = ApiConfig.ImageSize.PROFILE,
+    ): String? {
+        if (path.isNullOrBlank()) return null
+        return ApiConfig.IMAGE_BASE_URL + size + path
+    }
 }

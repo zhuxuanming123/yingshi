@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.b8.movietracker.domain.model.Movie
+import com.b8.movietracker.domain.model.MovieDetail
 import com.b8.movietracker.domain.repository.FavoriteRepository
 import com.b8.movietracker.domain.repository.MovieRepository
 import com.b8.movietracker.ui.common.UiState
@@ -37,8 +38,8 @@ class DetailViewModel @Inject constructor(
     private val movieId: Long = savedStateHandle.get<Long>("movieId") ?: -1L
 
     /** 详情数据状态 */
-    private val _uiState = MutableStateFlow<UiState<Movie>>(UiState.Loading)
-    val uiState: StateFlow<UiState<Movie>> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow<UiState<MovieDetail>>(UiState.Loading)
+    val uiState: StateFlow<UiState<MovieDetail>> = _uiState.asStateFlow()
 
     /** 是否在「想看」列表 */
     private val _isWantToWatch = MutableStateFlow(false)
@@ -63,6 +64,10 @@ class DetailViewModel @Inject constructor(
     /** 是否正在生成，避免连点生成多张 */
     private val isGenerating: Boolean
         get() = _shareCardState.value is ShareCardState.Generating
+
+    /** 详情已加载成功时返回其中的基础影片信息 */
+    private fun currentMovie(): Movie? =
+        (_uiState.value as? UiState.Success)?.data?.movie
 
     /**
      * 分享卡片生成任务。
@@ -118,7 +123,7 @@ class DetailViewModel @Inject constructor(
 
     /** 切换「想看」 */
     fun toggleWantToWatch() {
-        val movie = (_uiState.value as? UiState.Success)?.data ?: return
+        val movie = currentMovie() ?: return
         viewModelScope.launch {
             favoriteRepository.toggleFavorite(movie)
         }
@@ -126,7 +131,7 @@ class DetailViewModel @Inject constructor(
 
     /** 标记「已看」：写入评分 + 短评 + 观影日期 */
     fun markWatched(rating: Double?, review: String?) {
-        val movie = (_uiState.value as? UiState.Success)?.data ?: return
+        val movie = currentMovie() ?: return
         viewModelScope.launch {
             favoriteRepository.markWatched(
                 movie.copy(
@@ -148,7 +153,7 @@ class DetailViewModel @Inject constructor(
      */
     fun generateShareCard() {
         if (isGenerating) return
-        val movie = (_uiState.value as? UiState.Success)?.data ?: return
+        val movie = currentMovie() ?: return
 
         // 前一次生成若还在跑（例如用户连点），先取消，避免并发合成两张大图
         shareJob?.cancel()

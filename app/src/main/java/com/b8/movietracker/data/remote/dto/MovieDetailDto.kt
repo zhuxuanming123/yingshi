@@ -32,6 +32,12 @@ data class MovieDetailDto(
 
     /** 影片状态（Released / In Production 等） */
     @SerializedName("status") val status: String?,
+
+    /** 演职员（append_to_response=credits 时返回） */
+    @SerializedName("credits") val credits: CreditsDto? = null,
+
+    /** 相似影片（append_to_response=similar 时返回，结构与列表接口一致） */
+    @SerializedName("similar") val similar: MovieListResponseDto? = null,
 )
 
 /** 类型对象 */

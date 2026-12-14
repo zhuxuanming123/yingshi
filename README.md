@@ -254,6 +254,14 @@ sealed interface UiState<out T> { Loading / Success<T> / Empty / Error }
 - **网络健壮性**：`RetryInterceptor` 对幂等 GET 的瞬时 IO 异常（SSL 握手被中断、DNS 抖动等）自动重试 2 次，用户不再因为一次抖动就看到整页错误。
 - **搜索历史**：只记录「输入停稳 900ms 后的完整关键词」（与 300ms 出结果的流分离），不再攒下 "D"、"Du" 这类半截词。
 
+### 14. 详情页信息补全（基本信息 / 演员 / 相似推荐）
+
+- **一次请求拿全**：`getMovieDetail` 的 `append_to_response` 由 `credits,videos` 扩为 `credits,videos,similar`，TMDB 在同一次响应里带回演职员与相似影片，详情页不再额外发请求。
+- **基本信息**：标题下新增 tagline（斜体、弱化）；评分行下方一行展示「片长 · 类型 · 导演」，片长由 `runtimeLabel()` 格式化为「2 小时 45 分钟」，类型取 `genres` 名称、导演取 `credits.crew` 中 `job=Director` 的第一位。
+- **演员列表**：详情页「演员」区横滑展示前 12 位——圆形头像（`profileUrl` 走 w185）+ 姓名 + 饰演角色；无头像时用姓名首字占位，不会出现空圈。
+- **相似推荐**：底部「相似推荐」横滑卡片（2:3 海报 + 标题 + 评分），点击压栈进入对应影片详情，返回可逐级回退。
+- **模型分层**：新增 `domain/model/MovieDetail.kt`（`MovieDetail` + `CastMember`），`MovieRepository.getMovieDetail` 返回 `Flow<MovieDetail>`，UI 只消费聚合模型；`credits` / `similar` 缺失时各自退化为空列表，老数据与异常响应都不会让详情页崩掉。
+
 ---
 
 ## 九、API Key 安全管理
@@ -284,6 +292,7 @@ local.properties（.gitignore 忽略）
 - ✅ 影视分享卡片（Canvas 合成卡片 + 系统分享 / 保存相册，FileProvider + MediaStore）
 - ✅ P1 桌面小组件（独立 `:widget:p1` 模块：双规格 RemoteViews + ContentProvider 只读共享 Room 片单）
 - ✅ P1 小组件交互与自动刷新（`b8://` DeepLink 跳转、WorkManager 6 小时定时刷新、一键刷新、缓存兜底、渲染去重）
+- ✅ 详情页信息补全（片长/类型/导演基本信息 + 演员横滑 + 相似推荐跳转）
 - ✅ 全局 UI 优化与多端适配（设计令牌 + 骨架屏 + 三态视图 + 按压反馈 + 共享元素转场 + 响应式布局 + 深色模式打磨）
 - ✅ 性能优化与内存泄漏治理（列表滑动暂停图片加载 + Coil 缓存分级 + 分享任务可取消 + 启动路径瘦身，见 [docs/performance.md](docs/performance.md)）
 - ⬜ 打磨（性能分析 / 单元测试 / 发布打包）

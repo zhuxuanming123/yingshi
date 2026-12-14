@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +27,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +38,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,19 +57,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.b8.movietracker.domain.model.CastMember
 import com.b8.movietracker.domain.model.Movie
+import com.b8.movietracker.domain.model.MovieDetail
+import com.b8.movietracker.domain.model.runtimeLabel
 import com.b8.movietracker.ui.common.UiState
 import com.b8.movietracker.ui.common.UiStateView
 import com.b8.movietracker.ui.common.WindowWidth
 import com.b8.movietracker.ui.common.rememberWindowWidth
 import com.b8.movietracker.ui.components.DetailSkeleton
+import com.b8.movietracker.ui.components.MoviePosterCard
 import com.b8.movietracker.ui.components.PosterImage
 import com.b8.movietracker.ui.components.sharedPosterModifier
 import com.b8.movietracker.ui.theme.B8Size
@@ -82,6 +91,7 @@ import com.b8.movietracker.util.ShareCardStore
 @Composable
 fun DetailScreen(
     onBack: () -> Unit,
+    onMovieClick: (Long) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: DetailViewModel = hiltViewModel(),
@@ -116,13 +126,14 @@ fun DetailScreen(
             state = uiState,
             onRetry = viewModel::loadDetail,
             loading = { DetailSkeleton() },
-        ) { movie ->
+        ) { detail ->
             DetailContent(
-                movie = movie,
+                detail = detail,
                 isWantToWatch = isWantToWatch,
                 isWatched = isWatched,
                 trailerKey = trailerKey,
                 onBack = onBack,
+                onMovieClick = onMovieClick,
                 onToggleWantToWatch = viewModel::toggleWantToWatch,
                 onMarkWatched = { showRatingDialog = true },
                 onPlayTrailer = { key -> openTrailer(context, key) },
@@ -138,7 +149,7 @@ fun DetailScreen(
             onRetry = viewModel::generateShareCard,
             onShare = {
                 val ready = shareCardState as? ShareCardState.Ready
-                val movie = (uiState as? UiState.Success)?.data
+                val movie = (uiState as? UiState.Success)?.data?.movie
                 if (ready != null && movie != null) launchShareSheet(context, movie, ready)
             },
             onSave = {
@@ -178,11 +189,12 @@ fun DetailScreen(
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun DetailContent(
-    movie: Movie,
+    detail: MovieDetail,
     isWantToWatch: Boolean,
     isWatched: Boolean,
     trailerKey: String?,
     onBack: () -> Unit,
+    onMovieClick: (Long) -> Unit,
     onToggleWantToWatch: () -> Unit,
     onMarkWatched: () -> Unit,
     onPlayTrailer: (String) -> Unit,
@@ -190,6 +202,7 @@ private fun DetailContent(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
+    val movie = detail.movie
     val windowWidth = rememberWindowWidth()
     val isWide = windowWidth != WindowWidth.COMPACT
     val posterModifier = sharedPosterModifier(
@@ -225,10 +238,11 @@ private fun DetailContent(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     DetailBody(
-                        movie = movie,
+                        detail = detail,
                         isWantToWatch = isWantToWatch,
                         isWatched = isWatched,
                         trailerKey = trailerKey,
+                        onMovieClick = onMovieClick,
                         onToggleWantToWatch = onToggleWantToWatch,
                         onMarkWatched = onMarkWatched,
                         onPlayTrailer = onPlayTrailer,
@@ -281,10 +295,11 @@ private fun DetailContent(
                     ),
                 ) {
                     DetailBody(
-                        movie = movie,
+                        detail = detail,
                         isWantToWatch = isWantToWatch,
                         isWatched = isWatched,
                         trailerKey = trailerKey,
+                        onMovieClick = onMovieClick,
                         onToggleWantToWatch = onToggleWantToWatch,
                         onMarkWatched = onMarkWatched,
                         onPlayTrailer = onPlayTrailer,
@@ -304,15 +319,17 @@ private fun DetailContent(
 
 @Composable
 private fun DetailBody(
-    movie: Movie,
+    detail: MovieDetail,
     isWantToWatch: Boolean,
     isWatched: Boolean,
     trailerKey: String?,
+    onMovieClick: (Long) -> Unit,
     onToggleWantToWatch: () -> Unit,
     onMarkWatched: () -> Unit,
     onPlayTrailer: (String) -> Unit,
     onShare: () -> Unit,
 ) {
+    val movie = detail.movie
     val extra = b8Colors()
 
     Text(
@@ -320,6 +337,18 @@ private fun DetailBody(
         style = MaterialTheme.typography.headlineSmall,
         color = MaterialTheme.colorScheme.onSurface,
     )
+
+    // 宣传语：可选的「一句话卖点」，用斜体弱化，避免和标题抢视线
+    detail.tagline?.let { tagline ->
+        Spacer(Modifier.height(B8Spacing.xs))
+        Text(
+            text = tagline,
+            style = MaterialTheme.typography.bodyMedium,
+            fontStyle = FontStyle.Italic,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
     Spacer(Modifier.height(B8Spacing.sm))
 
     Row(
@@ -373,6 +402,21 @@ private fun DetailBody(
                 color = extra.userRating,
             )
         }
+    }
+
+    // 基本信息：片长 · 类型 · 导演，一行扫完，不占太多版面
+    val infoLine = buildList {
+        detail.runtimeLabel()?.let(::add)
+        detail.genres.takeIf { it.isNotEmpty() }?.joinToString(" / ")?.let(::add)
+        detail.director?.let { add("导演 $it") }
+    }.joinToString("  ·  ")
+    if (infoLine.isNotBlank()) {
+        Spacer(Modifier.height(B8Spacing.xs))
+        Text(
+            text = infoLine,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 
     Spacer(Modifier.height(B8Spacing.md))
@@ -447,6 +491,13 @@ private fun DetailBody(
         Spacer(Modifier.height(B8Spacing.lg))
     }
 
+    if (detail.cast.isNotEmpty()) {
+        SectionTitle("演员")
+        Spacer(Modifier.height(B8Spacing.sm))
+        CastRow(cast = detail.cast)
+        Spacer(Modifier.height(B8Spacing.lg))
+    }
+
     if (trailerKey != null) {
         FilledTonalButton(
             onClick = { onPlayTrailer(trailerKey) },
@@ -463,6 +514,98 @@ private fun DetailBody(
     } else {
         TextButton(onClick = {}, enabled = false) {
             Text("暂无预告片")
+        }
+    }
+
+    if (detail.similar.isNotEmpty()) {
+        Spacer(Modifier.height(B8Spacing.lg))
+        SectionTitle("相似推荐")
+        Spacer(Modifier.height(B8Spacing.sm))
+        // 横向列表：负 padding 让首尾卡片与正文左对齐、又能在边缘自然滑出
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(B8Spacing.sm),
+            contentPadding = PaddingValues(end = B8Spacing.md),
+        ) {
+            items(detail.similar, key = { it.id }) { similarMovie ->
+                MoviePosterCard(
+                    movie = similarMovie,
+                    onClick = { onMovieClick(similarMovie.id) },
+                    posterWidth = B8Size.similarCardWidth,
+                    posterHeight = B8Size.similarCardHeight,
+                    modifier = Modifier.width(B8Size.similarCardWidth),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+/** 演员横滑列表：圆形头像 + 姓名 + 饰演角色 */
+@Composable
+private fun CastRow(cast: List<CastMember>) {
+    val extra = b8Colors()
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(B8Spacing.md),
+        contentPadding = PaddingValues(end = B8Spacing.md),
+    ) {
+        items(cast, key = { it.id }) { member ->
+            Column(
+                modifier = Modifier.width(88.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(extra.posterPlaceholder),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (member.profileUrl.isNullOrBlank()) {
+                        // 无头像时用姓名首字兜底，比灰色空圈更易辨认
+                        Text(
+                            text = member.name.take(1),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = extra.posterPlaceholderContent,
+                        )
+                    } else {
+                        AsyncImage(
+                            model = member.profileUrl,
+                            contentDescription = member.name,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(B8Spacing.xxs))
+                Text(
+                    text = member.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                member.character?.let { character ->
+                    Text(
+                        text = character,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
     }
 }
