@@ -591,6 +591,8 @@ private fun CastRow(cast: List<CastMember>) {
                     text = member.name,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    // 固定两行高度，让「饰演角色」行在横滑列表里对齐
+                    minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
