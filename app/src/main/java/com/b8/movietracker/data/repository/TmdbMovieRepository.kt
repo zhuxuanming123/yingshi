@@ -1,5 +1,6 @@
-package com.b8.movietracker.data.repository
+﻿package com.b8.movietracker.data.repository
 
+import com.b8.movietracker.data.remote.ApiException
 import com.b8.movietracker.data.remote.MovieMapper
 import com.b8.movietracker.data.remote.TmdbApiService
 import com.b8.movietracker.data.remote.safeApiCall
@@ -31,19 +32,22 @@ class TmdbMovieRepository @Inject constructor(
     /** 热门电影（支持分页：首页每次滑到底部加载下一页） */
     override fun getPopularMovies(page: Int): Flow<List<Movie>> = flow {
         val response = safeApiCall { apiService.getPopularMovies(page = page) }
-        emit(response.results.map(MovieMapper::toMovie))
+        emit(response.results.mapNotNull(MovieMapper::toMovie))
     }.flowOn(Dispatchers.IO)
 
     /** 电影详情（含演职员、相似推荐，一次请求拿全详情页数据） */
     override fun getMovieDetail(movieId: Long): Flow<MovieDetail> = flow {
         val detail = safeApiCall { apiService.getMovieDetail(movieId) }
-        emit(MovieMapper.toMovieDetail(detail))
+        // 详情主字段非法（id/标题缺失）时转成友好错误，而不是把空壳详情塞给页面
+        val mapped = MovieMapper.toMovieDetail(detail)
+            ?: throw ApiException("影片数据异常，请稍后重试")
+        emit(mapped)
     }.flowOn(Dispatchers.IO)
 
     /** 搜索电影 */
     override fun searchMovies(query: String): Flow<List<Movie>> = flow {
         val response = safeApiCall { apiService.searchMovies(query = query) }
-        emit(response.results.map(MovieMapper::toMovie))
+        emit(response.results.mapNotNull(MovieMapper::toMovie))
     }.flowOn(Dispatchers.IO)
 
     /**
@@ -77,6 +81,6 @@ class TmdbMovieRepository @Inject constructor(
                 page = page,
             )
         }
-        emit(response.results.map(MovieMapper::toMovie))
+        emit(response.results.mapNotNull(MovieMapper::toMovie))
     }.flowOn(Dispatchers.IO)
 }

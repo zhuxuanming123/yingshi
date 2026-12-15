@@ -1,5 +1,7 @@
 package com.b8.movietracker.data.remote
 
+import com.b8.movietracker.core.ui.AppEvents
+import com.google.gson.JsonSyntaxException
 import retrofit2.HttpException
 import java.io.IOException
 
@@ -14,22 +16,28 @@ class ApiException(message: String, val code: Int? = null) : Exception(message)
 /**
  * 网络请求安全包装器（任务2 + 约束3：协程处理、不阻塞主线程）。
  *
- * 作用：统一捕获三类异常，转成用户能看懂的 ApiException：
- *   1. HttpException —— HTTP 层错误（404 资源不存在、401 API Key 无效、5xx 服务器错误）
- *   2. IOException  —— 网络层错误（无连接、超时、DNS 解析失败）
- *   3. 其它异常      —— 反序列化失败等意外情况
+ * 作用：统一捕获四类异常，转成用户能看懂的 ApiException：
+ *   1. HttpException    —— HTTP 层错误（404 资源不存在、401 API Key 无效、429 限流、5xx 服务器错误）
+ *   2. IOException      —— 网络层错误（无连接、超时、DNS 解析失败）
+ *   3. JsonSyntaxException —— 服务端返回了非法 JSON（数据异常兜底）
+ *   4. 其它异常          —— 反序列化失败等意外情况
  *
- * 关于线程：
- *   Retrofit 的 suspend 方法内部已自动切到 IO 线程执行网络请求；
- *   调用方在 Repository 里再叠加 flowOn(Dispatchers.IO)，双重保证不占主线程。
+ * 限流（429）与服务端错误（5xx）额外通过 [AppEvents] 发一条全局吐司：
+ * 这类错误往往是"整个 App 都受影响"的临时故障，只弹一次比每个页面各弹一次更克制。
  */
 suspend fun <T> safeApiCall(block: suspend () -> T): T {
     return try {
         block()
     } catch (e: HttpException) {
-        throw ApiException(handleHttpError(e), e.code())
+        val message = handleHttpError(e)
+        if (e.code() == 429 || e.code() in 500..599) {
+            AppEvents.toast(message)
+        }
+        throw ApiException(message, e.code())
     } catch (e: IOException) {
         throw ApiException("网络连接失败，请检查网络后重试")
+    } catch (e: JsonSyntaxException) {
+        throw ApiException("数据解析失败，请稍后重试")
     } catch (e: Exception) {
         throw ApiException(e.message ?: "请求失败，请稍后重试")
     }

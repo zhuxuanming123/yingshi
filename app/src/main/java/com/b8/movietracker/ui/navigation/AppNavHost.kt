@@ -2,6 +2,7 @@ package com.b8.movietracker.ui.navigation
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
@@ -81,6 +82,14 @@ fun MovieTrackerApp(
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
+
+    // 全局错误提示（限流/服务端异常/本地写失败等）：仓储层或网络层统一投递到这里，
+    // 避免各个页面重复弹 Toast，也保证任何页面都不会因错误静默而"看起来没反应"（边界场景任务 1/3）。
+    LaunchedEffect(Unit) {
+        com.b8.movietracker.core.ui.AppEvents.messages.collect { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // 通知/小组件点击跳转：有 movieId 时导航到详情页（App 在前台时由 onNewIntent 递增序号触发）
     LaunchedEffect(navigationRequest, initialMovieId) {

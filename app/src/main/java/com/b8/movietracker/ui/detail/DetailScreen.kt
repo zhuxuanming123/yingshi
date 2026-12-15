@@ -72,9 +72,12 @@ import com.b8.movietracker.domain.model.CastMember
 import com.b8.movietracker.domain.model.Movie
 import com.b8.movietracker.domain.model.MovieDetail
 import com.b8.movietracker.domain.model.runtimeLabel
+import com.b8.movietracker.ui.common.PermissionSettingsDialog
 import com.b8.movietracker.ui.common.UiState
 import com.b8.movietracker.ui.common.UiStateView
 import com.b8.movietracker.ui.common.WindowWidth
+import com.b8.movietracker.ui.common.findActivity
+import com.b8.movietracker.ui.common.openAppSettings
 import com.b8.movietracker.ui.common.rememberWindowWidth
 import com.b8.movietracker.ui.components.DetailSkeleton
 import com.b8.movietracker.ui.components.MoviePosterCard
@@ -105,6 +108,8 @@ fun DetailScreen(
 
     val context = LocalContext.current
     var showRatingDialog by remember { mutableStateOf(false) }
+    // 存储权限被永久拒绝（视频/图片保存失败）时的引导弹窗（边界场景任务 2）
+    var showStorageDeniedDialog by remember { mutableStateOf(false) }
 
     // 一次性提示（保存成功/失败/权限被拒）统一走 Toast
     LaunchedEffect(userMessage) {
@@ -118,7 +123,13 @@ fun DetailScreen(
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) viewModel.saveShareCard() else viewModel.notifyStoragePermissionDenied()
+        when {
+            granted -> viewModel.saveShareCard()
+            // 还能再次弹系统对话框：提示一次即可，用户可再点保存重试
+            canRequestStoragePermissionAgain(context) -> viewModel.notifyStoragePermissionDenied()
+            // 系统已不再弹窗（永久拒绝）：引导去系统设置，同时说明「分享到其他应用」不受影响
+            else -> showStorageDeniedDialog = true
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -176,6 +187,27 @@ fun DetailScreen(
             },
         )
     }
+
+    if (showStorageDeniedDialog) {
+        PermissionSettingsDialog(
+            title = "存储权限已被拒绝",
+            message = "保存分享图到相册需要存储权限。你仍可「分享到其他应用」，若需保存请到系统设置中开启该权限。",
+            onDismiss = { showStorageDeniedDialog = false },
+            onOpenSettings = {
+                context.openAppSettings()
+                showStorageDeniedDialog = false
+            },
+        )
+    }
+}
+
+/** 存储权限是否仍可再次弹系统对话框（false = 永久拒绝） */
+private fun canRequestStoragePermissionAgain(context: Context): Boolean {
+    val activity = context.findActivity() ?: return false
+    return androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+        activity,
+        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+    )
 }
 
 /**

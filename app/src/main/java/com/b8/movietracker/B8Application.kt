@@ -53,6 +53,12 @@ class B8Application : Application(), ImageLoaderFactory, Configuration.Provider 
 
     override fun onCreate() {
         super.onCreate()
+
+        // 全局崩溃兜底（边界场景任务 4）：
+        // 任何未捕获异常先落日志、再友好提示并尝试重启，避免"点了没反应直接闪退"。
+        // 必须在主线程消息循环跑起来之前安装，才能覆盖启动早期的崩溃。
+        installCrashHandler()
+
         // 冷启动优化：提醒订阅不属于「首屏必需」路径。
         // 同步启动会立刻初始化 DataStore 读盘 + WorkManager（后者内部还要起线程池、
         // 读 SQLite、注册系统闹钟），实测占掉启动关键路径上百毫秒。
@@ -79,6 +85,14 @@ class B8Application : Application(), ImageLoaderFactory, Configuration.Provider 
      *   - 开关关闭：取消任务（配置仍然保留，下次打开还能恢复）
      *   - 时间修改：restart=true → CANCEL_AND_REENQUEUE，让新的 initialDelay 生效
      */
+    /** 安装全局崩溃处理器（日志 + 友好提示 + 重启） */
+    private fun installCrashHandler() {
+        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler(
+            com.b8.movietracker.core.crash.CrashHandler(this, defaultHandler)
+        )
+    }
+
     private fun observeReminderSettings() {
         applicationScope.launch {
             var firstEmission = true

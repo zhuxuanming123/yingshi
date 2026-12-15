@@ -2,6 +2,8 @@ package com.b8.movietracker.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.b8.movietracker.core.error.userMessage
+import com.b8.movietracker.core.network.NetworkMonitor
 import com.b8.movietracker.domain.model.FilterCriteria
 import com.b8.movietracker.domain.model.Genre
 import com.b8.movietracker.domain.model.Movie
@@ -33,6 +35,7 @@ class HomeViewModel @Inject constructor(
     private val repository: MovieRepository,
     private val favoriteRepository: FavoriteRepository,
     private val settingsRepository: SettingsRepository,
+    private val networkMonitor: NetworkMonitor,
 ) : ViewModel() {
 
     /** 类型字典（筛选面板用） */
@@ -88,6 +91,26 @@ class HomeViewModel @Inject constructor(
     init {
         loadGenres()
         loadInitialMovies()
+        observeNetworkRecovery()
+    }
+
+    /**
+     * 网络恢复自动刷新（边界场景任务 1）：
+     * 仅在「当前是错误态」时自动重试，成功加载过的页面不打扰用户。
+     */
+    private fun observeNetworkRecovery() {
+        viewModelScope.launch {
+            var wasOnline = networkMonitor.isOnline.value
+            networkMonitor.onlineChanges.collect { online ->
+                if (online && !wasOnline && _uiState.value is UiState.Error) {
+                    // 刚恢复连通性时底层路由/代理可能还没就绪，等一小会儿再重试，
+                    // 否则会出现「网络已恢复但立刻又报网络错误」的尴尬体验
+                    kotlinx.coroutines.delay(NETWORK_RECOVERY_DELAY_MS)
+                    loadFirstPage(keepContentWhileLoading = true)
+                }
+                wasOnline = online
+            }
+        }
     }
 
     /**
@@ -183,7 +206,9 @@ class HomeViewModel @Inject constructor(
             } catch (error: Exception) {
                 // 已有内容时不把刷新失败变成整页错误，避免列表被清空
                 if (_uiState.value !is UiState.Success) {
-                    _uiState.value = UiState.Error(error.message ?: "加载失败")
+                    _uiState.value = UiState.Error(
+                        error.userMessage(networkMonitor.isOnline.value),
+                    )
                 }
             } finally {
                 _isRefreshing.value = false
@@ -200,6 +225,9 @@ class HomeViewModel @Inject constructor(
         }
 
     companion object {
+        /** 网络恢复后等待这么久再自动刷新（给底层网络栈一点时间） */
+        const val NETWORK_RECOVERY_DELAY_MS = 1_200L
+
         /** TMDB 单页返回条数，用于判断是否已到最后一页 */
         private const val PAGE_SIZE = 20
     }

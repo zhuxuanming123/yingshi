@@ -1,6 +1,7 @@
 package com.b8.movietracker.ui.settings
 
 import android.Manifest
+import android.content.Context
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,6 +55,9 @@ import com.b8.movietracker.BuildConfig
 import com.b8.movietracker.domain.model.SortOption
 import com.b8.movietracker.domain.model.ThemeMode
 import com.b8.movietracker.notification.NotificationHelper
+import com.b8.movietracker.ui.common.PermissionSettingsDialog
+import com.b8.movietracker.ui.common.findActivity
+import com.b8.movietracker.ui.common.openAppSettings
 import com.b8.movietracker.util.ImageCacheManager
 
 /**
@@ -74,15 +78,24 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val context = LocalContext.current
 
     var showTimePicker by remember { mutableStateOf(false) }
+    // 通知权限被「永久拒绝」（勾选了不再询问）时的引导弹窗（边界场景任务 2）
+    var showNotificationDeniedDialog by remember { mutableStateOf(false) }
 
     // 开启提醒前先申请通知权限（Android 13+），避免"开关是开的但通知发不出来"
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
-            viewModel.setReminderEnabled(true)
-        } else {
-            Toast.makeText(context, "通知权限被拒绝，无法开启上映提醒", Toast.LENGTH_LONG).show()
+        when {
+            granted -> viewModel.setReminderEnabled(true)
+            // 还能再次弹系统对话框：属于「临时拒绝」，提示用户再点一次
+            shouldShowNotificationRationale(context) ->
+                Toast.makeText(
+                    context,
+                    "需要通知权限才能开启上映提醒，请再次打开开关并允许通知",
+                    Toast.LENGTH_LONG,
+                ).show()
+            // 系统不再弹窗（永久拒绝）：必须引导去系统设置手动开启
+            else -> showNotificationDeniedDialog = true
         }
     }
 
@@ -301,6 +314,33 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             onDismiss = { showTimePicker = false },
         )
     }
+
+    if (showNotificationDeniedDialog) {
+        PermissionSettingsDialog(
+            title = "通知权限已被拒绝",
+            message = "上映提醒需要通知权限才能工作。请到系统设置里为「B8 影视追踪」打开通知权限，再回来开启提醒开关。",
+            onDismiss = { showNotificationDeniedDialog = false },
+            onOpenSettings = {
+                context.openAppSettings()
+                showNotificationDeniedDialog = false
+            },
+        )
+    }
+}
+
+/**
+ * 通知权限是否仍可再次弹系统对话框。
+ *
+ * 返回 false 有两种情况：首次申请（还没弹过）或已被永久拒绝。
+ * 首次申请的场景下此函数只在权限回调里调用，此时系统已经弹过并拒绝了，
+ * 因此 false 即代表「永久拒绝」，需要引导去设置页。
+ */
+private fun shouldShowNotificationRationale(context: Context): Boolean {
+    val activity = context.findActivity() ?: return false
+    return androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+        activity,
+        android.Manifest.permission.POST_NOTIFICATIONS,
+    )
 }
 
 /** 分组标题：弱化为「标签」层级，避免整页红色标题喧宾夺主 */

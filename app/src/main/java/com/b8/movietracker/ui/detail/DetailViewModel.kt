@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.b8.movietracker.core.error.userMessage
+import com.b8.movietracker.core.network.NetworkMonitor
 import com.b8.movietracker.domain.model.Movie
 import com.b8.movietracker.domain.model.MovieDetail
 import com.b8.movietracker.domain.repository.FavoriteRepository
@@ -31,6 +33,7 @@ import javax.inject.Inject
 class DetailViewModel @Inject constructor(
     private val movieRepository: MovieRepository,
     private val favoriteRepository: FavoriteRepository,
+    private val networkMonitor: NetworkMonitor,
     @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -82,6 +85,22 @@ class DetailViewModel @Inject constructor(
         loadDetail()
         observeWatchStatus()
         loadTrailer()
+        observeNetworkRecovery()
+    }
+
+    /** 网络恢复：详情处于错误态时自动重载（边界场景任务 1） */
+    private fun observeNetworkRecovery() {
+        viewModelScope.launch {
+            var wasOnline = networkMonitor.isOnline.value
+            networkMonitor.onlineChanges.collect { online ->
+                if (online && !wasOnline && _uiState.value is UiState.Error) {
+                    // 网络刚恢复时给底层一点时间，避免立即重试又失败
+                    kotlinx.coroutines.delay(1_200L)
+                    loadDetail()
+                }
+                wasOnline = online
+            }
+        }
     }
 
     fun loadDetail() {
@@ -89,7 +108,9 @@ class DetailViewModel @Inject constructor(
             _uiState.value = UiState.Loading
             movieRepository.getMovieDetail(movieId)
                 .catch { error ->
-                    _uiState.value = UiState.Error(error.message ?: "加载失败")
+                    _uiState.value = UiState.Error(
+                        error.userMessage(networkMonitor.isOnline.value),
+                    )
                 }
                 .collect { movie ->
                     _uiState.value = UiState.Success(movie)

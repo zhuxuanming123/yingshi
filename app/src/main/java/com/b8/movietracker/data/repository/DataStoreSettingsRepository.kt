@@ -86,10 +86,17 @@ class DataStoreSettingsRepository @Inject constructor(
         }
     }
 
-    /** 所有写操作统一入口：IO 线程 + DataStore 事务提交 */
+    /** 所有写操作统一入口：IO 线程 + DataStore 事务提交；磁盘异常只提示不崩溃 */
     private suspend fun update(block: (MutablePreferences) -> Unit) {
-        withContext(Dispatchers.IO) {
-            dataStore.edit { preferences -> block(preferences) }
+        try {
+            withContext(Dispatchers.IO) {
+                dataStore.edit { preferences -> block(preferences) }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 磁盘满 / 文件损坏等：用户在设置页操作时给出明确提示
+            com.b8.movietracker.core.ui.AppEvents.toast("设置保存失败，请稍后重试")
         }
     }
 }

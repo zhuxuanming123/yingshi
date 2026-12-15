@@ -75,6 +75,17 @@ fun SearchScreen(
             onValueChange = viewModel::onQueryChange,
             placeholder = { Text("搜索影片标题，如：星际") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            // 输入达到上限时给出明确提示（超出部分在 ViewModel 里已被截断）
+            supportingText = if (query.length >= SearchViewModel.MAX_QUERY_LENGTH) {
+                {
+                    Text(
+                        "最多 ${SearchViewModel.MAX_QUERY_LENGTH} 个字符，超出部分已自动截断",
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+            } else {
+                null
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = B8Spacing.md, vertical = B8Spacing.sm),
@@ -115,7 +126,7 @@ fun SearchScreen(
 
         UiStateView(
             state = uiState,
-            onRetry = { viewModel.onQueryChange(query) },
+            onRetry = viewModel::retry,
             emptyTitle = if (query.isBlank()) "搜点什么吧" else "没有找到相关影片",
             emptyDescription = if (query.isBlank()) {
                 "输入片名即可搜索 TMDB 全库"
