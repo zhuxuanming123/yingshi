@@ -5,19 +5,15 @@
         Compose 项目的 XML 主题只负责系统级界面（启动、状态栏、窗口背景等），
         真正 UI 样式在 Compose 侧（ui/theme/Theme.kt）控制。
 
-        Theme.B8MovieTracker.Starting 是「启动主题」，由 core-splashscreen 提供：
-          - 启动阶段显示纯色背景 + 应用图标，颜色在 values/values-night 里区分深浅色；
-          - postSplashScreenTheme 指向真正的运行主题；
-          - MainActivity 里的 installSplashScreen() 会用它，并等 DataStore 配置读完
-            再结束启动画面（setKeepOnScreenCondition），从而保证主题切换"首帧即正确"。
+        启动阶段说明：
+          - windowBackground 用 splash_background（深色底 + 居中品牌标），
+            进程启动到首帧之间立即呈现品牌，不会白屏/闪桌面；
+          - 首帧后由 Compose 的 SplashAnimation 接着播放完整开场动画；
+          - Android 12+ 的系统启动画面去掉图标白色圆底，保持深色沉浸。
     -->
     <style name="Theme.B8MovieTracker" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/window_background</item>
-    </style>
-
-    <style name="Theme.B8MovieTracker.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher</item>
-        <item name="postSplashScreenTheme">@style/Theme.B8MovieTracker</item>
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_background</item>
     </style>
 </resources>

@@ -2,9 +2,11 @@
 <resources>
     <!--
         深色模式下的运行主题。
-        窗口背景用深色，配合启动画面（values-night/colors.xml）避免深色模式下启动闪白。
+        窗口背景与启动动画同色（深色 + 品牌标），避免深色模式下启动闪白。
     -->
     <style name="Theme.B8MovieTracker" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_background</item>
     </style>
 </resources>

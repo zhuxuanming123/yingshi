@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    进程启动到首帧之间的窗口背景：
+    与 SplashAnimation 首帧同样的深色底 + 居中的品牌标，
+    这样冷启动瞬间就能看到品牌，而不是白屏或桌面，也不会和随后的动画跳变。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_background" />
+    <item
+        android:width="140dp"
+        android:height="140dp"
+        android:gravity="center"
+        android:drawable="@drawable/ic_launcher" />
+</layer-list>

@@ -30,9 +30,9 @@
     <uses-permission android:name="com.b8.movietracker.permission.READ_MOVIES" />
 
     <!--
-        application 使用「启动主题」Theme.B8MovieTracker.Starting：
-        冷启动时先显示纯色启动画面（深浅色由 values/values-night 的 color 决定），
-        MainActivity 读完 DataStore 配置后再切到真实主题，避免主题闪烁。
+        application 使用运行主题 Theme.B8MovieTracker：
+        其 windowBackground 是「深色底 + 品牌标」的启动背景，冷启动到首帧之间
+        立即呈现品牌（不白屏、不闪桌面），首帧后由 Compose 的启动动画接管。
     -->
     <application
         android:name=".B8Application"
@@ -41,7 +41,7 @@
         android:label="@string/app_name"
         android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.B8MovieTracker.Starting"
+        android:theme="@style/Theme.B8MovieTracker"
         android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="31">
 
