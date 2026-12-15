@@ -6,12 +6,23 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.b8.movietracker.domain.model.ThemeMode
 import com.b8.movietracker.ui.navigation.MovieTrackerApp
+import com.b8.movietracker.ui.splash.SplashAnimation
 import com.b8.movietracker.ui.theme.B8MovieTrackerTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -72,13 +83,32 @@ class MainActivity : ComponentActivity() {
             val movieId by pendingMovieId.collectAsStateWithLifecycle()
             val requestId by navigationRequest.collectAsStateWithLifecycle()
             val link by deepLink.collectAsStateWithLifecycle()
+
+            // 启动动画只出现在「冷启动且没有直达目标」时：
+            //  - 深链/小组件直达详情页时跳过，避免多一步等待；
+            //  - rememberSaveable 让旋转屏幕、切后台回来都不会重播。
+            var showSplash by rememberSaveable {
+                mutableStateOf(savedInstanceState == null && movieId == null && link == null)
+            }
+
             B8MovieTrackerTheme(themeMode = settings?.themeMode ?: ThemeMode.SYSTEM) {
-                MovieTrackerApp(
-                    initialMovieId = movieId,
-                    navigationRequest = requestId,
-                    deepLink = link,
-                    onDeepLinkHandled = { deepLink.value = null },
-                )
+                Box(Modifier.fillMaxSize()) {
+                    // 真实界面先渲染：启动动画播放期间首页照常拉数据/图片，结束即"有内容"
+                    MovieTrackerApp(
+                        initialMovieId = movieId,
+                        navigationRequest = requestId,
+                        deepLink = link,
+                        onDeepLinkHandled = { deepLink.value = null },
+                    )
+                    // 覆盖层只负责淡出，不参与入场动画（首帧就要盖住内容，不能从透明开始）
+                    AnimatedVisibility(
+                        visible = showSplash,
+                        enter = EnterTransition.None,
+                        exit = fadeOut(tween(durationMillis = 240)),
+                    ) {
+                        SplashAnimation(onFinished = { showSplash = false })
+                    }
+                }
             }
         }
     }
