@@ -18,8 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.flow.MutableStateFlow
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.b8.movietracker.domain.model.ThemeMode
 import com.b8.movietracker.ui.navigation.MovieTrackerApp
 import com.b8.movietracker.ui.splash.SplashAnimation
@@ -65,13 +65,25 @@ class MainActivity : ComponentActivity() {
      */
     private val deepLink = MutableStateFlow<Uri?>(null)
 
+    /**
+     * 系统启动画面是否已让位。
+     * 系统 SplashScreen 窗口会盖在 Activity 之上，应用内动画必须等它退场，
+     * 否则会在下面"空播"完；这里在退场回调里立即移除 splash，再开始播放。
+     */
+    private val splashExited = MutableStateFlow(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // 必须在 super.onCreate() 之前安装，才能接管启动画面
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
 
-        // 配置没读出来之前一直显示启动画面（通常只有几毫秒）
-        splashScreen.setKeepOnScreenCondition { !viewModel.isSettingsLoaded }
+        // 系统启动画面退场后立刻通知 Compose 开始播放应用内开场动画
+        splashScreen.setOnExitAnimationListener { provider ->
+            provider.remove()
+            splashExited.value = true
+        }
+        // 兜底：部分设备/模拟器不回调退场，超时后强制开始播放，避免动画被系统画面吞掉
+        window.decorView.postDelayed({ splashExited.value = true }, 600L)
 
         // 冷启动：读取通知/小组件传来的 movieId 或 deep link
         pendingMovieId.value = intent.readMovieId()
@@ -83,6 +95,8 @@ class MainActivity : ComponentActivity() {
             val movieId by pendingMovieId.collectAsStateWithLifecycle()
             val requestId by navigationRequest.collectAsStateWithLifecycle()
             val link by deepLink.collectAsStateWithLifecycle()
+            // 系统启动画面退场后才开始播应用内动画
+            val systemSplashExited by splashExited.collectAsStateWithLifecycle()
 
             // 启动动画只出现在「冷启动且没有直达目标」时：
             //  - 深链/小组件直达详情页时跳过，避免多一步等待；
@@ -102,7 +116,7 @@ class MainActivity : ComponentActivity() {
                     )
                     // 覆盖层只负责淡出，不参与入场动画（首帧就要盖住内容，不能从透明开始）
                     AnimatedVisibility(
-                        visible = showSplash,
+                        visible = showSplash && systemSplashExited,
                         enter = EnterTransition.None,
                         exit = fadeOut(tween(durationMillis = 240)),
                     ) {
