@@ -8,4 +8,8 @@
     <cache-path
         name="share_cards"
         path="share/" />
+    <!-- 拍照得到的台词截图：TakePicture 需要一个可写 URI，拍完直接读回识别 -->
+    <cache-path
+        name="line_shots"
+        path="shots/" />
 </paths>

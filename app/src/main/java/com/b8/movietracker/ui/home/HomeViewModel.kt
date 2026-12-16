@@ -157,6 +157,14 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
+     * 页面回到前台时调用：处于错误态说明上次请求失败了（例如冷启动那一刻网络还没就绪），
+     * 自动重试一次，避免用户看到「网络连接失败」后还要手动点重试。
+     */
+    fun retryIfError() {
+        if (_uiState.value is UiState.Error) loadFirstPage()
+    }
+
+    /**
      * 滑到列表底部时调用：加载下一页并追加到已有列表。
      * 失败时静默保留已加载内容，用户再次滑到底部会重试。
      */

@@ -2,6 +2,7 @@ package com.b8.movietracker.di
 
 import android.content.Context
 import androidx.room.Room
+import com.b8.movietracker.data.local.dao.LineMemoDao
 import com.b8.movietracker.data.local.dao.MovieDao
 import com.b8.movietracker.data.local.dao.SearchHistoryDao
 import com.b8.movietracker.data.local.db.AppDatabase
@@ -29,7 +30,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "b8_movie.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
             .build()
 
     /** 提供 DAO（由数据库实例派生） */
@@ -39,4 +40,7 @@ object DatabaseModule {
     @Provides
     fun provideSearchHistoryDao(database: AppDatabase): SearchHistoryDao =
         database.searchHistoryDao()
+
+    @Provides
+    fun provideLineMemoDao(database: AppDatabase): LineMemoDao = database.lineMemoDao()
 }

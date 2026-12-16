@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -95,6 +96,7 @@ import com.b8.movietracker.util.ShareCardStore
 fun DetailScreen(
     onBack: () -> Unit,
     onMovieClick: (Long) -> Unit = {},
+    onAddLine: (Movie) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: DetailViewModel = hiltViewModel(),
@@ -149,6 +151,7 @@ fun DetailScreen(
                 onMarkWatched = { showRatingDialog = true },
                 onPlayTrailer = { key -> openTrailer(context, key) },
                 onShare = viewModel::generateShareCard,
+                onAddLine = onAddLine,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
             )
@@ -231,6 +234,7 @@ private fun DetailContent(
     onMarkWatched: () -> Unit,
     onPlayTrailer: (String) -> Unit,
     onShare: () -> Unit,
+    onAddLine: (Movie) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -279,6 +283,7 @@ private fun DetailContent(
                         onMarkWatched = onMarkWatched,
                         onPlayTrailer = onPlayTrailer,
                         onShare = onShare,
+                        onAddLine = onAddLine,
                     )
                 }
             }
@@ -336,6 +341,7 @@ private fun DetailContent(
                         onMarkWatched = onMarkWatched,
                         onPlayTrailer = onPlayTrailer,
                         onShare = onShare,
+                        onAddLine = onAddLine,
                     )
                 }
             }
@@ -360,6 +366,7 @@ private fun DetailBody(
     onMarkWatched: () -> Unit,
     onPlayTrailer: (String) -> Unit,
     onShare: () -> Unit,
+    onAddLine: (Movie) -> Unit,
 ) {
     val movie = detail.movie
     val extra = b8Colors()
@@ -501,6 +508,14 @@ private fun DetailBody(
             Icon(
                 imageVector = Icons.Filled.Share,
                 contentDescription = "生成分享卡片",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        // 台词本入口：从这里可以把画面截图识别成台词，或直接手动记录
+        IconButton(onClick = { onAddLine(movie) }) {
+            Icon(
+                imageVector = Icons.Filled.Edit,
+                contentDescription = "添加台词",
                 tint = MaterialTheme.colorScheme.primary,
             )
         }

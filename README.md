@@ -18,6 +18,7 @@
 | 依赖注入 | Hilt |
 | 后台任务 | WorkManager |
 | 视频播放 | Media3 (ExoPlayer) |
+| 文字识别 | Google ML Kit Text Recognition v2（中文模型） |
 | 桌面小组件 | 独立模块 `:widget:p1`（AppWidgetProvider + RemoteViews + ContentProvider 只读共享） |
 
 ---
@@ -261,6 +262,17 @@ sealed interface UiState<out T> { Loading / Success<T> / Empty / Error }
 - **演员列表**：详情页「演员」区横滑展示前 12 位——圆形头像（`profileUrl` 走 w185）+ 姓名 + 饰演角色；无头像时用姓名首字占位，不会出现空圈。
 - **相似推荐**：底部「相似推荐」横滑卡片（2:3 海报 + 标题 + 评分），点击压栈进入对应影片详情，返回可逐级回退。
 - **模型分层**：新增 `domain/model/MovieDetail.kt`（`MovieDetail` + `CastMember`），`MovieRepository.getMovieDetail` 返回 `Flow<MovieDetail>`，UI 只消费聚合模型；`credits` / `similar` 缺失时各自退化为空列表，老数据与异常响应都不会让详情页崩掉。
+
+### 15. 我的台词本（ML Kit 文字识别 + 台词海报）
+
+- **定位**：独立「台词本」页（底部导航 5 个 Tab 之一），把「截图里打动你的一句话」变成可检索、可收藏、可分享的个人手账。
+- **入口**：详情页操作区的「✎ 添加台词」直达（路由 `lines?addId=…` 会带上影片与海报，落页即弹出添加面板）；台词本页右下角 FAB 手动添加（先从片单里挑影片）。
+- **识别链路**：`LineTextRecognizer` 用 ML Kit Text Recognition v2 中文模型（`text-recognition-chinese`，首次使用自动下载模型）；`InputImage.fromFilePath` 的读图在 `Dispatchers.IO`，识别由 ML Kit 自己的后台线程执行，UI 只接收状态变化——`AddLineUiState.Stage` 显式建模 `SOURCE → RECOGNIZING → EDITING`，识别期间显示进度文案，主线程不阻塞。
+- **三条输入路径**：相册选图（系统 Photo Picker，**零存储权限**）、直接拍照（`TakePicture` + 临时文件，走 `FileProvider`）、手动输入（跳过识别直接编辑）。
+- **权限降级不阻断**：相机权限被拒 → 弹「相机不可用」对话框，引导去设置开启，或直接「手动输入」；相册/相机拿到的图读取失败也只提示并落在编辑框，随时可以手写。识别结果可逐字修改，空台词不允许保存。
+- **数据层**：Room `line_memos` 表（movieId / movieTitle / posterUrl / content / imagePath / createdAt，按 movieId、createdAt 建索引），数据库 **3→4** 迁移 `MIGRATION_3_4`；截图副本存 `filesDir/lines/`，避免相册 URI 授权过期后预览丢失。`LinesRepository` 只暴露 `Flow<List<LineMemo>>` + `suspend` 写方法。
+- **列表能力**：按影片聚合的 `FilterChip` 筛选（带条数）+ 关键词搜索（片名/台词，内存过滤零延迟）+ 删除确认；空态区分「还没有台词」与「没有匹配结果」。列表沿用全局 `ListScrollPerf` 滑动暂停图片加载 + 骨架/空态组件。
+- **台词海报**：`LineCardGenerator` 用 1080×1440 竖版 Canvas 合成——海报背景 + 柔焦 + 55% 黑蒙版 + 中心柔光，台词用 `StaticLayout` 按长度自适应字号（76→38）居中排布，配原生引号装饰、片名落款与品牌色；生成在 `Dispatchers.Default`，预览弹窗内可「保存到相册」（`GallerySaver` 走 MediaStore）或「分享」（`FileProvider` + `ACTION_SEND`，无需存储权限）。
 
 ---
 

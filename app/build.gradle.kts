@@ -126,6 +126,9 @@ dependencies {
     implementation(libs.room.ktx)                          // Room 协程扩展
     ksp(libs.room.compiler)                                // Room 注解处理器
 
+    // ===================== 机器学习 =====================
+    implementation(libs.mlkit.text.recognition)           // ML Kit 文字识别（台词截图 OCR）
+
     // ===================== 协程 =====================
     implementation(libs.kotlinx.coroutines.android)
 

@@ -10,6 +10,14 @@
     <!-- 通知权限：Android 13+ 发送通知前需运行时申请（上映提醒） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
+        相机权限：拍台词截图用。运行时申请，被拒绝时降级为「相册选图 / 手动输入」。
+        硬件声明 required=false：没有相机的设备照样能装（功能降级而不是装不上）。
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <!--
         写相册权限：仅 Android 9 及以下需要。
         Android 10 起走 MediaStore + 分区存储，往自己的 Pictures 目录写不需要权限；
         系统分享走 FileProvider + content:// 临时授权，任何版本都不需要权限。

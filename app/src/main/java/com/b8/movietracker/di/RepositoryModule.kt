@@ -1,14 +1,17 @@
 package com.b8.movietracker.di
 
 import android.content.Context
+import com.b8.movietracker.data.local.dao.LineMemoDao
 import com.b8.movietracker.data.local.dao.MovieDao
 import com.b8.movietracker.data.local.dao.SearchHistoryDao
 import com.b8.movietracker.data.remote.TmdbApiService
 import com.b8.movietracker.data.repository.DataStoreSettingsRepository
 import com.b8.movietracker.data.repository.RoomFavoriteRepository
+import com.b8.movietracker.data.repository.RoomLinesRepository
 import com.b8.movietracker.data.repository.RoomSearchHistoryRepository
 import com.b8.movietracker.data.repository.TmdbMovieRepository
 import com.b8.movietracker.domain.repository.FavoriteRepository
+import com.b8.movietracker.domain.repository.LinesRepository
 import com.b8.movietracker.domain.repository.MovieRepository
 import com.b8.movietracker.domain.repository.SearchHistoryRepository
 import com.b8.movietracker.domain.repository.SettingsRepository
@@ -55,4 +58,9 @@ object RepositoryModule {
     fun provideSettingsRepository(
         repository: DataStoreSettingsRepository,
     ): SettingsRepository = repository
+
+    /** 台词本：Room 实现（纯本地） */
+    @Provides
+    @Singleton
+    fun provideLinesRepository(dao: LineMemoDao): LinesRepository = RoomLinesRepository(dao)
 }

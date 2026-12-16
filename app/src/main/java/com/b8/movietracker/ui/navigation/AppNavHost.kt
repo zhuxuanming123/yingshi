@@ -13,6 +13,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -35,6 +36,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.b8.movietracker.ui.detail.DetailScreen
 import com.b8.movietracker.ui.home.HomeScreen
+import com.b8.movietracker.ui.lines.LinesScreen
 import com.b8.movietracker.ui.mylist.MyListScreen
 import com.b8.movietracker.ui.search.SearchScreen
 import com.b8.movietracker.ui.settings.SettingsScreen
@@ -46,11 +48,22 @@ object Routes {
     const val HOME = "home"                 // 首页
     const val SEARCH = "search"             // 搜索页
     const val MY_LIST = "my_list"           // 我的片单
+    const val LINES = "lines"               // 我的台词本
     const val SETTINGS = "settings"         // 设置中心
     const val DETAIL = "detail/{movieId}"   // 详情页（带路径参数）
 
+    /** 台词本路由（带「从详情页直接添加」的预置影片参数，全部有默认值，Tab 可直接跳 lines） */
+    const val LINES_ARGS =
+        "lines?addId={addId}&addTitle={addTitle}&addPoster={addPoster}"
+
     /** 生成详情页路由，如 detail/3 */
     fun detail(movieId: Long): String = "detail/$movieId"
+
+    /** 生成「台词本 + 预置影片」路由：详情页「添加台词」直接落到添加弹窗 */
+    fun linesWithAdd(movieId: Long, title: String, posterUrl: String?): String =
+        "lines?addId=$movieId" +
+            "&addTitle=${Uri.encode(title)}" +
+            "&addPoster=${Uri.encode(posterUrl.orEmpty())}"
 
     /** DeepLink：打开「我的片单」（桌面小组件点击整块时使用） */
     const val DEEPLINK_MY_LIST = "b8://mylist"
@@ -110,10 +123,11 @@ fun MovieTrackerApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    // 详情页不显示底部导航栏（只在四个主页面显示）
+    // 详情页不显示底部导航栏（只在五个主页面显示）
+    val isLinesRoute = currentRoute?.startsWith(Routes.LINES) == true
     val showBottomBar = currentRoute in setOf(
         Routes.HOME, Routes.SEARCH, Routes.MY_LIST, Routes.SETTINGS,
-    )
+    ) || isLinesRoute
 
     // 底部 Tab 切换的通用逻辑：避免重复入栈，并保留各 Tab 的状态
     val navigateToTab: (String) -> Unit = { route ->
@@ -152,7 +166,15 @@ fun MovieTrackerApp(
                                     contentDescription = "我的片单",
                                 )
                             },
-                            label = { Text("我的片单") },
+                            label = { Text("片单") },
+                        )
+                        NavigationBarItem(
+                            selected = isLinesRoute,
+                            onClick = { navigateToTab(Routes.LINES) },
+                            icon = {
+                                Icon(Icons.Filled.Edit, contentDescription = "我的台词本")
+                            },
+                            label = { Text("台词本") },
                         )
                         NavigationBarItem(
                             selected = currentRoute == Routes.SETTINGS,
@@ -214,6 +236,32 @@ fun MovieTrackerApp(
                         animatedVisibilityScope = this,
                     )
                 }
+                // 我的台词本（Tab 进入；从详情页进入时带预置影片，直接弹出添加弹窗）
+                composable(
+                    route = Routes.LINES_ARGS,
+                    arguments = listOf(
+                        navArgument("addId") {
+                            type = NavType.LongType
+                            defaultValue = -1L
+                        },
+                        navArgument("addTitle") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("addPoster") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                    ),
+                ) { entry ->
+                    LinesScreen(
+                        initialAddMovieId = entry.arguments?.getLong("addId") ?: -1L,
+                        initialAddTitle = entry.arguments?.getString("addTitle").orEmpty(),
+                        initialAddPoster = entry.arguments
+                            ?.getString("addPoster")
+                            ?.takeIf { it.isNotBlank() },
+                    )
+                }
                 // 设置中心
                 composable(Routes.SETTINGS) {
                     SettingsScreen()
@@ -229,6 +277,11 @@ fun MovieTrackerApp(
                         onMovieClick = { movieId ->
                             // 相似推荐点进去：压一层新详情页，返回时回到上一部
                             navController.navigate(Routes.detail(movieId))
+                        },
+                        onAddLine = { movie ->
+                            navController.navigate(
+                                Routes.linesWithAdd(movie.id, movie.title, movie.posterUrl),
+                            )
                         },
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = this,

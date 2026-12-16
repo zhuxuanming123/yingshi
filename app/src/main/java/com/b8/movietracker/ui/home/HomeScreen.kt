@@ -47,6 +47,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.b8.movietracker.domain.model.Movie
 import com.b8.movietracker.ui.common.ListScrollPerf
@@ -85,6 +87,11 @@ fun HomeScreen(
     val hasMore by viewModel.hasMore.collectAsStateWithLifecycle()
     val criteria by viewModel.currentCriteria.collectAsStateWithLifecycle()
     val genres by viewModel.genres.collectAsStateWithLifecycle()
+
+    // 回到前台时若还停留在错误态（冷启动瞬间网络未就绪等），自动重试，无需手动点「重试」。
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.retryIfError()
+    }
 
     var showFilter by remember { mutableStateOf(false) }
     val windowWidth = rememberWindowWidth()

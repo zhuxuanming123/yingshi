@@ -40,6 +40,9 @@ media3 = "1.3.1"             # Jetpack Media3（ExoPlayer 新版）
 # 数据库
 room = "2.6.1"               # Room 数据库
 
+# 机器学习
+mlkitText = "16.0.1"         # ML Kit 文字识别（离线模型，打包进 APK）
+
 # 后台任务
 workManager = "2.9.1"        # WorkManager 后台任务（小组件定时刷新等）
 
@@ -93,6 +96,10 @@ androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.re
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+
+# ---------- 机器学习 ----------
+# 中文模型：同时支持中文与拉丁字母（电影台词截图里中英混排很常见）
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition-chinese", version.ref = "mlkitText" }
 
 # ---------- 协程 ----------
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
