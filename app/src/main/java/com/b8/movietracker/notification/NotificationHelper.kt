@@ -7,12 +7,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.b8.movietracker.MainActivity
 import com.b8.movietracker.R
+import com.b8.movietracker.domain.achievement.Achievement
 import com.b8.movietracker.domain.model.Movie
 
 /**
@@ -81,4 +83,58 @@ object NotificationHelper {
         NotificationManagerCompat.from(context)
             .notify(movie.id.toInt(), notification)
     }
+
+    /** 成就解锁通知渠道（与上映提醒分开，用户可单独关闭） */
+    const val CHANNEL_ACHIEVEMENT_ID = "achievement_unlock"
+
+    /** 创建成就通知渠道 */
+    fun createAchievementChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ACHIEVEMENT_ID,
+                "成就解锁",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "解锁新的观影成就徽章时提醒"
+            }
+            context.getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(channel)
+        }
+    }
+
+    /**
+     * 推送「成就解锁」通知。
+     *
+     * 点击通知通过 DeepLink（b8://achievements）直达成就墙；
+     * 无通知权限时静默返回，不打断动画提示。
+     */
+    fun showAchievementUnlocked(context: Context, achievement: Achievement) {
+        if (!hasPermission(context)) return
+        createAchievementChannel(context)
+
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("b8://achievements")).apply {
+            setPackage(context.packageName)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            achievement.id.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ACHIEVEMENT_ID)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("${achievement.emoji} 解锁成就：${achievement.title}")
+            .setContentText(achievement.description)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        NotificationManagerCompat.from(context)
+            .notify(ACHIEVEMENT_NOTIFICATION_BASE + achievement.id.hashCode().mod(1000), notification)
+    }
+
+    /** 成就通知 id 段，避免与其他通知冲突 */
+    private const val ACHIEVEMENT_NOTIFICATION_BASE = 20_000
 }

@@ -10,6 +10,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.b8.movietracker.data.achievement.AchievementTracker
 import com.b8.movietracker.domain.repository.SettingsRepository
 import com.b8.movietracker.worker.ReleaseReminderScheduler
 import dagger.hilt.android.HiltAndroidApp
@@ -42,6 +43,10 @@ class B8Application : Application(), ImageLoaderFactory, Configuration.Provider 
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
+    /** 成就规则引擎的运行时（订阅观影统计，异步判定解锁） */
+    @Inject
+    lateinit var achievementTracker: AchievementTracker
+
     /** 应用级协程作用域：随进程存活，不需要手动取消 */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -66,6 +71,8 @@ class B8Application : Application(), ImageLoaderFactory, Configuration.Provider 
         applicationScope.launch {
             delay(STARTUP_DEFER_MS)
             observeReminderSettings()
+            // 成就校验同样是「非首屏必需」：跟提醒订阅一起推迟，启动后再订阅观影统计流。
+            achievementTracker.start(applicationScope)
         }
     }
 

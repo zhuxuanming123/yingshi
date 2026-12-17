@@ -59,6 +59,7 @@ import java.util.Locale
 fun MyListScreen(
     onMovieClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenAchievements: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: MyListViewModel = hiltViewModel(),
@@ -94,6 +95,15 @@ fun MyListScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            // 成就墙入口：放在标题右侧，与「想看/已看」同一视觉层级
+            TextButton(
+                onClick = onOpenAchievements,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = B8Spacing.xs,
+                ),
+            ) {
+                Text(text = "🏆 成就", style = MaterialTheme.typography.labelLarge)
             }
         }
 

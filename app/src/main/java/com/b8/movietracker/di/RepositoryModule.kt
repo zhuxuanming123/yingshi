@@ -1,15 +1,18 @@
 package com.b8.movietracker.di
 
 import android.content.Context
+import com.b8.movietracker.data.local.dao.AchievementDao
 import com.b8.movietracker.data.local.dao.LineMemoDao
 import com.b8.movietracker.data.local.dao.MovieDao
 import com.b8.movietracker.data.local.dao.SearchHistoryDao
 import com.b8.movietracker.data.remote.TmdbApiService
 import com.b8.movietracker.data.repository.DataStoreSettingsRepository
+import com.b8.movietracker.data.repository.RoomAchievementRepository
 import com.b8.movietracker.data.repository.RoomFavoriteRepository
 import com.b8.movietracker.data.repository.RoomLinesRepository
 import com.b8.movietracker.data.repository.RoomSearchHistoryRepository
 import com.b8.movietracker.data.repository.TmdbMovieRepository
+import com.b8.movietracker.domain.repository.AchievementRepository
 import com.b8.movietracker.domain.repository.FavoriteRepository
 import com.b8.movietracker.domain.repository.LinesRepository
 import com.b8.movietracker.domain.repository.MovieRepository
@@ -58,6 +61,12 @@ object RepositoryModule {
     fun provideSettingsRepository(
         repository: DataStoreSettingsRepository,
     ): SettingsRepository = repository
+
+    /** 成就解锁记录：Room 实现（纯本地） */
+    @Provides
+    @Singleton
+    fun provideAchievementRepository(dao: AchievementDao): AchievementRepository =
+        RoomAchievementRepository(dao)
 
     /** 台词本：Room 实现（纯本地） */
     @Provides

@@ -309,6 +309,7 @@ local.properties（.gitignore 忽略）
 - ✅ 性能优化与内存泄漏治理（列表滑动暂停图片加载 + Coil 缓存分级 + 分享任务可取消 + 启动路径瘦身，见 [docs/performance.md](docs/performance.md)）
 - ✅ 边界场景补全（断网错误态/恢复自动刷新、权限降级与去设置引导、数据解析与数据库容错、全局崩溃兜底、搜索输入限制，见 [docs/edge-cases.md](docs/edge-cases.md)）
 - ✅ 品牌启动动画（1.1s Canvas 开场：环形描边 + 品牌标缩放 + 文案分层淡入，覆盖在真实界面上播放、不阻塞数据加载，可点击跳过，旋转/回前台不重播）
+- ✅ 成就系统（独立规则引擎包 + 8 枚徽章 + 成就墙 + 解锁横幅/系统通知，见 [§十二](#十二成就系统achievementengine)）
 - ⬜ 打磨（性能分析 / 单元测试 / 发布打包）
 
 ---
@@ -328,7 +329,55 @@ local.properties（.gitignore 忽略）
 
 ---
 
-## 十二、分支与协作约定
+## 十二、成就系统（AchievementEngine）
+
+成就引擎作为**独立的领域包**与 UI、数据层解耦：规则是纯函数，不依赖 Compose / Room / Hilt；UI 只订阅 `AchievementTracker.unlocks`，数据层只提供快照（馆藏）。
+
+### 目录结构
+
+```
+domain/achievement/
+├── Achievement.kt          // 徽章模型（id/名称/描述/分类/图标）
+├── AchievementCategory.kt  // 基础 / 数量 / 偏好 / 连续
+├── AchievementCatalog.kt   // 8 枚徽章的规则表（条件用纯函数描述）
+├── AchievementProgress.kt  // 单枚徽章进度与解锁状态
+├── AchievementSnapshot.kt  // 判定输入快照（馆藏统计）
+├── AchievementRules.kt     // 规则函数：achievements / snapshotOf / progressOf
+├── AchievementState.kt     // 持久化状态：unlockedAt
+├── AchievementEngine.kt    // 引擎：evaluate(snapshot, state) → 新解锁 + 快照
+├── AchievementDao.kt       // Room 持久化（achievements 表）
+└── AchievementTracker.kt   // 应用层编排：收集馆藏 → 判定 → 落库 → 通知/横幅
+
+ui/achievement/
+├── AchievementsScreen.kt       // 成就墙（分组徽章 + 进度 + 详情弹窗）
+└── AchievementUnlockHost.kt    // 全局解锁横幅（排队展示，可点击查看）
+```
+
+### 徽章一览
+
+| 徽章 | 维度 | 解锁条件 |
+|---|---|---|
+| 首次观影 | 基础 | 标记看过 ≥ 1 部 |
+| 收藏家 | 基础 | 收藏 ≥ 10 部 |
+| 影评人 | 基础 | 评分 ≥ 5 部 |
+| 月度观影·三连 | 数量 | 当月标记看过 ≥ 3 部 |
+| 月度观影·五连 | 数量 | 当月标记看过 ≥ 5 部 |
+| 月度观影·十连 | 数量 | 当月标记看过 ≥ 10 部 |
+| 科幻发烧友 | 偏好 | 看过电影中科幻类型 ≥ 3 部 |
+| 高分品鉴师 | 偏好 | 评分 ≥ 3 部且平均分 > 8 |
+
+### 触发与判定
+
+- 触发点：新增/取消收藏、标记已看（含评分）、App 启动时补扫一次。
+- 判定：`AchievementTracker` 收集 `AchievementSnapshot`（馆藏统计 + 观影记录），交给 `AchievementEngine.evaluate`，仅当**未解锁**且规则命中时写入解锁时间；已解锁记录不会被重复写入（幂等）。
+- 解锁反馈：全局 `AchievementUnlockHost` 顶部横幅（多个解锁排队逐个展示，点击直达成就墙）+ 系统通知（渠道 `achievement_unlock`，通知权限被拒时静默降级，不影响判定）。
+- 持久化：`achievements` 表随 Room 主库（`user_version = 5`）落盘，重启/升级不丢；`allowBackup=true` 使系统备份可覆盖重装场景。
+
+### 测试
+
+`app/src/test/java/com/b8/movietracker/domain/achievement/AchievementEngineTest.kt` 提供 10 个纯逻辑用例（解锁/重复拦截/月度阈值/偏好/连续天数/进度封顶/目录完整性），`./gradlew.bat :app:testDebugUnitTest` 全部通过。
+
+## 十三、分支与协作约定
 
 | 改动范围 | 落点分支 |
 |---|---|
