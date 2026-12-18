@@ -2,7 +2,7 @@ package com.b8.movietracker.domain.repository
 
 import com.b8.movietracker.domain.model.AppSettings
 import com.b8.movietracker.domain.model.SortOption
-import com.b8.movietracker.domain.model.ThemeMode
+import com.b8.movietracker.domain.model.AppTheme
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -20,7 +20,10 @@ interface SettingsRepository {
     val settings: Flow<AppSettings>
 
     /** 主题模式：跟随系统 / 浅色 / 深色 */
-    suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setTheme(theme: AppTheme)
+
+    /** 首页/我的页顶部渐变背景开关 */
+    suspend fun setGradientBackground(enabled: Boolean)
 
     /** 上映提醒总开关 */
     suspend fun setReminderEnabled(enabled: Boolean)

@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.b8.movietracker.domain.model.AppSettings
 import com.b8.movietracker.domain.model.Genre
 import com.b8.movietracker.domain.model.SortOption
-import com.b8.movietracker.domain.model.ThemeMode
+import com.b8.movietracker.domain.model.AppTheme
 import com.b8.movietracker.domain.repository.MovieRepository
 import com.b8.movietracker.domain.repository.SettingsRepository
 import com.b8.movietracker.util.ImageCacheManager
@@ -56,8 +56,12 @@ class SettingsViewModel @Inject constructor(
 
     // ===================== 外观 =====================
 
-    fun setThemeMode(mode: ThemeMode) {
-        viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    fun setTheme(theme: AppTheme) {
+        viewModelScope.launch { settingsRepository.setTheme(theme) }
+    }
+
+    fun setGradientBackground(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setGradientBackground(enabled) }
     }
 
     // ===================== 上映提醒 =====================

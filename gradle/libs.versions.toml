@@ -20,6 +20,7 @@ splashscreen = "1.0.1"       # 启动画面兼容库（主题配置防闪烁）
 
 # Compose
 composeBom = "2024.10.01"    # Compose BOM：统一管理各 Compose 库版本
+
 navigationCompose = "2.8.4"  # 导航
 
 # 依赖注入
@@ -42,6 +43,7 @@ room = "2.6.1"               # Room 数据库
 
 # 机器学习
 mlkitText = "16.0.1"         # ML Kit 文字识别（离线模型，打包进 APK）
+palette = "1.0.0"            # 海报取色（Palette API）
 
 # 后台任务
 workManager = "2.9.1"        # WorkManager 后台任务（小组件定时刷新等）
@@ -64,12 +66,14 @@ androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscree
 
 # ---------- Compose ----------
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
+androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 
 # ---------- Hilt 依赖注入 ----------
@@ -100,6 +104,7 @@ room-compiler = { group = "androidx.room", name = "room-compiler", version.ref =
 # ---------- 机器学习 ----------
 # 中文模型：同时支持中文与拉丁字母（电影台词截图里中英混排很常见）
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition-chinese", version.ref = "mlkitText" }
+androidx-palette = { group = "androidx.palette", name = "palette-ktx", version.ref = "palette" }
 
 # ---------- 协程 ----------
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }

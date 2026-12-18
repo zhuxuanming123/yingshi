@@ -4,16 +4,20 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import com.b8.movietracker.domain.model.ThemeMode
+import com.b8.movietracker.domain.model.AppTheme
 
 /**
  * B8 全局主题。
@@ -25,17 +29,13 @@ import com.b8.movietracker.domain.model.ThemeMode
  */
 @Composable
 fun B8MovieTrackerTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    theme: AppTheme = AppTheme.LIGHT,
     content: @Composable () -> Unit,
 ) {
-    val darkTheme = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
-
-    val colorScheme = if (darkTheme) b8DarkColorScheme() else b8LightColorScheme()
-    val extraColors = if (darkTheme) DarkExtraColors else LightExtraColors
+    val darkTheme = theme.isDark
+    // 目标色板 → 逐色插值：切主题时颜色是「渐变过去」的，不会整屏闪一下
+    val colorScheme = animatedColorScheme(colorSchemeFor(theme))
+    val extraColors = extraColorsFor(theme)
 
     val view = LocalView.current
     // 缓存「上一次设置过的系统栏背景色」，只有变化时才重新设置 Window
@@ -72,6 +72,49 @@ fun b8Colors(): B8ExtraColors = LocalB8ExtraColors.current
 /**
  * 从任意 Context 找到宿主 Activity（Compose 里拿到的可能是 ContextThemeWrapper）。
  */
+/**
+ * 颜色过渡：把目标色板里所有「会大面积出现」的颜色做成 340ms 的平滑插值。
+ *
+ * 只动颜色、不动布局，所以切换主题时不会闪白/闪黑；首帧时动画从同值开始，等于没有额外开销。
+ */
+@Composable
+private fun animatedColorScheme(target: ColorScheme): ColorScheme {
+    val spec = tween<Color>(durationMillis = 340, easing = FastOutSlowInEasing)
+
+    @Composable
+    fun animate(color: Color, label: String): Color =
+        animateColorAsState(targetValue = color, animationSpec = spec, label = label).value
+
+    return target.copy(
+        primary = animate(target.primary, "primary"),
+        onPrimary = animate(target.onPrimary, "onPrimary"),
+        primaryContainer = animate(target.primaryContainer, "primaryContainer"),
+        onPrimaryContainer = animate(target.onPrimaryContainer, "onPrimaryContainer"),
+        secondary = animate(target.secondary, "secondary"),
+        onSecondary = animate(target.onSecondary, "onSecondary"),
+        secondaryContainer = animate(target.secondaryContainer, "secondaryContainer"),
+        onSecondaryContainer = animate(target.onSecondaryContainer, "onSecondaryContainer"),
+        tertiary = animate(target.tertiary, "tertiary"),
+        onTertiary = animate(target.onTertiary, "onTertiary"),
+        background = animate(target.background, "background"),
+        onBackground = animate(target.onBackground, "onBackground"),
+        surface = animate(target.surface, "surface"),
+        onSurface = animate(target.onSurface, "onSurface"),
+        surfaceVariant = animate(target.surfaceVariant, "surfaceVariant"),
+        onSurfaceVariant = animate(target.onSurfaceVariant, "onSurfaceVariant"),
+        surfaceContainer = animate(target.surfaceContainer, "surfaceContainer"),
+        surfaceContainerLow = animate(target.surfaceContainerLow, "surfaceContainerLow"),
+        surfaceContainerHigh = animate(target.surfaceContainerHigh, "surfaceContainerHigh"),
+        surfaceContainerHighest = animate(target.surfaceContainerHighest, "surfaceContainerHighest"),
+        outline = animate(target.outline, "outline"),
+        outlineVariant = animate(target.outlineVariant, "outlineVariant"),
+        inverseSurface = animate(target.inverseSurface, "inverseSurface"),
+        inverseOnSurface = animate(target.inverseOnSurface, "inverseOnSurface"),
+        error = animate(target.error, "error"),
+        onError = animate(target.onError, "onError"),
+    )
+}
+
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()

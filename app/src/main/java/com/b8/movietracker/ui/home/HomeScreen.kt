@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -51,8 +50,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.b8.movietracker.domain.model.Movie
+import com.b8.movietracker.ui.common.GradientBackdrop
 import com.b8.movietracker.ui.common.ListScrollPerf
 import com.b8.movietracker.ui.common.LocalListScrolling
+import com.b8.movietracker.ui.common.rememberParallaxOffset
 import com.b8.movietracker.ui.common.UiState
 import com.b8.movietracker.ui.common.UiStateView
 import com.b8.movietracker.ui.common.WindowWidth
@@ -60,6 +61,8 @@ import com.b8.movietracker.ui.common.rememberWindowWidth
 import com.b8.movietracker.ui.components.HomeSkeleton
 import com.b8.movietracker.ui.components.MovieGridSkeleton
 import com.b8.movietracker.ui.components.MovieListItem
+import com.b8.movietracker.ui.components.edgeStretch
+import com.b8.movietracker.ui.components.rememberEdgeStretch
 import com.b8.movietracker.ui.components.MoviePosterCard
 import com.b8.movietracker.ui.components.PullToRefreshBox
 import com.b8.movietracker.ui.components.sharedPosterModifier
@@ -224,7 +227,11 @@ private fun MovieList(
 ) {
     // 滑动中暂停图片加载 / 骨架屏动画（见 ScrollPerf.kt）
     val scrolling = ListScrollPerf(listState)
+    // 拖到列表两端时的弹性拉伸（纯绘制期形变，不参与重组）
+    val stretch = rememberEdgeStretch()
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        // 顶部轻量渐变（设置里可关）
+        GradientBackdrop(scrollOffset = rememberParallaxOffset(listState))
         CompositionLocalProvider(LocalListScrolling provides scrolling) {
         LazyColumn(
             state = listState,
@@ -233,8 +240,10 @@ private fun MovieList(
             modifier = Modifier
                 .widthIn(max = B8Size.contentMaxWidth)
                 .fillMaxHeight()
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = B8Spacing.lg),
+                .fillMaxWidth()
+                .edgeStretch(stretch),
+            contentPadding = PaddingValues(start = B8Spacing.sm, end = B8Spacing.sm, bottom = B8Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(B8Spacing.xs),
         ) {
         if (recommendations.isNotEmpty()) {
             item(key = "recommend_section", contentType = "recommend") {
@@ -252,14 +261,11 @@ private fun MovieList(
             MovieListItem(
                 movie = movie,
                 onClick = { onMovieClick(movie.id) },
+                // 加载更多时新卡片滑入而不是"啪"地出现；已有条目位置变化也走同一动画
+                modifier = Modifier.animateItem(),
                 posterModifier = sharedPosterModifier(
                     sharedTransitionScope, animatedVisibilityScope, movie.id,
                 ),
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(start = B8Size.listPosterWidth + B8Spacing.md * 2),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
             )
         }
         item(key = "load_more_footer", contentType = "footer") {
@@ -284,11 +290,14 @@ private fun MovieGrid(
 ) {
     val gridState = rememberLazyGridState()
     val scrolling = ListScrollPerf(gridState)
+    val stretch = rememberEdgeStretch()
     CompositionLocalProvider(LocalListScrolling provides scrolling) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = gridState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .edgeStretch(stretch),
         contentPadding = PaddingValues(
             start = B8Spacing.md,
             end = B8Spacing.md,
@@ -312,7 +321,9 @@ private fun MovieGrid(
             MoviePosterCard(
                 movie = movie,
                 onClick = { onMovieClick(movie.id) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateItem(),
                 posterModifier = sharedPosterModifier(
                     sharedTransitionScope, animatedVisibilityScope, movie.id,
                 ),

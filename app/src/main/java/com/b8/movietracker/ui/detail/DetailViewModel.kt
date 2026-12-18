@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import coil.ImageLoader
 import com.b8.movietracker.core.error.userMessage
 import com.b8.movietracker.core.network.NetworkMonitor
 import com.b8.movietracker.domain.model.Movie
@@ -11,6 +12,8 @@ import com.b8.movietracker.domain.model.MovieDetail
 import com.b8.movietracker.domain.repository.FavoriteRepository
 import com.b8.movietracker.domain.repository.MovieRepository
 import com.b8.movietracker.ui.common.UiState
+import com.b8.movietracker.ui.theme.PosterPalette
+import com.b8.movietracker.ui.theme.extractPosterPalette
 import com.b8.movietracker.util.GallerySaver
 import com.b8.movietracker.util.ShareCardGenerator
 import com.b8.movietracker.util.ShareCardStore
@@ -35,6 +38,7 @@ class DetailViewModel @Inject constructor(
     private val favoriteRepository: FavoriteRepository,
     private val networkMonitor: NetworkMonitor,
     @ApplicationContext private val context: Context,
+    private val imageLoader: ImageLoader,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -55,6 +59,10 @@ class DetailViewModel @Inject constructor(
     /** 预告片 YouTube key */
     private val _trailerKey = MutableStateFlow<String?>(null)
     val trailerKey: StateFlow<String?> = _trailerKey.asStateFlow()
+
+    /** 海报取色结果（动态配色），null 表示还没算完或取色失败（回退主题色） */
+    private val _palette = MutableStateFlow<PosterPalette?>(null)
+    val palette: StateFlow<PosterPalette?> = _palette.asStateFlow()
 
     /** 分享卡片状态（Idle / Generating / Ready / Error） */
     private val _shareCardState = MutableStateFlow<ShareCardState>(ShareCardState.Idle)
@@ -80,6 +88,9 @@ class DetailViewModel @Inject constructor(
      * 白白占用 CPU 与堆内存，属于典型的后台任务泄漏。
      */
     private var shareJob: Job? = null
+
+    /** 海报取色任务：页面销毁时随 viewModelScope 取消即可，这里单独持有便于重载时替换 */
+    private var paletteJob: Job? = null
 
     init {
         loadDetail()
@@ -114,7 +125,23 @@ class DetailViewModel @Inject constructor(
                 }
                 .collect { movie ->
                     _uiState.value = UiState.Success(movie)
+                    refreshPalette(movie)
                 }
+        }
+    }
+
+    /**
+     * 海报取色：数据到位后再后台算一次，算完才推给界面，避免首帧抖动。
+     * 详情重载（下拉/网络恢复）时取消上一次取色，防止旧海报的配色覆盖新海报。
+     */
+    private fun refreshPalette(movie: MovieDetail) {
+        paletteJob?.cancel()
+        paletteJob = viewModelScope.launch {
+            _palette.value = extractPosterPalette(
+                imageLoader = imageLoader,
+                context = context,
+                url = movie.movie.posterUrl,
+            )
         }
     }
 

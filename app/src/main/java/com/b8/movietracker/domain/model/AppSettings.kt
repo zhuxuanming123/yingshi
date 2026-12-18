@@ -3,21 +3,33 @@ package com.b8.movietracker.domain.model
 import java.util.Locale
 
 /**
- * 主题模式（阶段：设置中心）。
+ * 应用主题（阶段：多主题）。
  *
- * 三个取值覆盖 Material 的推荐实践：
- *   - SYSTEM：跟随系统深浅色（默认，尊重用户系统设置）
- *   - LIGHT / DARK：强制浅色 / 深色
+ * 四套完整色板，每套都包含 主色 / 辅助色 / 背景色 / 文字色：
+ *   - LIGHT：默认浅色（珍珠红 + 暖白）
+ *   - PURE_BLACK：纯黑深色（OLED 省电，背景 #000000）
+ *   - CINEMA_BLUE：影院蓝（银幕冷调深底）
+ *   - CARAMEL_RED：焦糖红（暖棕琥珀）
+ *
+ * 深浅不再跟随系统：主题本身就是用户明确选择的视觉方案，避免"系统深色 + 用户选浅色"打架。
  */
-enum class ThemeMode(val label: String) {
-    SYSTEM("跟随系统"),
-    LIGHT("浅色模式"),
-    DARK("深色模式");
+enum class AppTheme(
+    val label: String,
+    val description: String,
+    val isDark: Boolean,
+) {
+    LIGHT("默认浅色", "珍珠红 · 暖白底", false),
+    PURE_BLACK("纯黑深色", "纯黑底 · OLED 省电", true),
+    CINEMA_BLUE("影院蓝", "银幕蓝 · 冷调深底", true),
+    CARAMEL_RED("焦糖红", "暖棕底 · 琥珀红", true);
 
     companion object {
-        /** 反序列化：DataStore 里读到非法/空值时回落到「跟随系统」 */
-        fun fromName(name: String?): ThemeMode =
-            entries.firstOrNull { it.name == name } ?: SYSTEM
+        /** 反序列化：兼容旧版本存过的 SYSTEM/LIGHT/DARK，非法值回落到默认浅色 */
+        fun fromName(name: String?): AppTheme = when (name) {
+            "SYSTEM", "LIGHT" -> LIGHT
+            "DARK" -> PURE_BLACK
+            else -> entries.firstOrNull { it.name == name } ?: LIGHT
+        }
     }
 }
 
@@ -30,8 +42,10 @@ enum class ThemeMode(val label: String) {
  *   - [defaultFilter] 把"默认筛选偏好"转成首页可直接使用的 [FilterCriteria]。
  */
 data class AppSettings(
-    /** 主题模式 */
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** 应用主题 */
+    val theme: AppTheme = AppTheme.LIGHT,
+    /** 首页/我的页顶部渐变背景（关闭更省电，低端机可关） */
+    val gradientBackground: Boolean = true,
     /** 上映提醒总开关 */
     val reminderEnabled: Boolean = false,
     /** 每日提醒时间（时） */

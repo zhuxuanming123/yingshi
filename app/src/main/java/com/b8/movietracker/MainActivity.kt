@@ -19,11 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.b8.movietracker.domain.model.ThemeMode
+import com.b8.movietracker.domain.model.AppTheme
 import com.b8.movietracker.ui.navigation.MovieTrackerApp
 import com.b8.movietracker.ui.splash.SplashAnimation
+import com.b8.movietracker.ui.common.LocalGradientBackground
 import com.b8.movietracker.ui.theme.B8MovieTrackerTheme
 import dagger.hilt.android.AndroidEntryPoint
+import androidx.compose.runtime.CompositionLocalProvider
 
 /**
  * 主入口 Activity。
@@ -85,7 +87,11 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(savedInstanceState == null && movieId == null && link == null)
             }
 
-            B8MovieTrackerTheme(themeMode = settings?.themeMode ?: ThemeMode.SYSTEM) {
+            B8MovieTrackerTheme(theme = settings?.theme ?: AppTheme.LIGHT) {
+                // 渐变背景开关：全局下发，关掉后首页/我的页不再组合任何渐变层
+                CompositionLocalProvider(
+                    LocalGradientBackground provides (settings?.gradientBackground ?: true),
+                ) {
                 Box(Modifier.fillMaxSize()) {
                     // 真实界面先渲染：启动动画播放期间首页照常拉数据/图片，结束即"有内容"
                     MovieTrackerApp(
@@ -102,6 +108,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         SplashAnimation(onFinished = { showSplash = false })
                     }
+                }
                 }
             }
         }

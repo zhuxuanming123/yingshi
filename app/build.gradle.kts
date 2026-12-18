@@ -97,6 +97,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.compose.material.icons.extended)
+    
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose) // collectAsStateWithLifecycle
@@ -127,7 +129,8 @@ dependencies {
     ksp(libs.room.compiler)                                // Room 注解处理器
 
     // ===================== 机器学习 =====================
-    implementation(libs.mlkit.text.recognition)           // ML Kit 文字识别（台词截图 OCR）
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.androidx.palette)           // ML Kit 文字识别（台词截图 OCR）
 
     // ===================== 协程 =====================
     implementation(libs.kotlinx.coroutines.android)

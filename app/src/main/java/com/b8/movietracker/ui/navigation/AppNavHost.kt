@@ -2,7 +2,6 @@ package com.b8.movietracker.ui.navigation
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
@@ -28,6 +27,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.b8.movietracker.ui.common.AnimatedNavIcon
+import com.b8.movietracker.ui.common.AnimatedNavLabel
+import com.b8.movietracker.ui.common.B8Toast
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -112,9 +119,10 @@ fun MovieTrackerApp(
 
     // 全局错误提示（限流/服务端异常/本地写失败等）：仓储层或网络层统一投递到这里，
     // 避免各个页面重复弹 Toast，也保证任何页面都不会因错误静默而"看起来没反应"（边界场景任务 1/3）。
+    var toastMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         com.b8.movietracker.core.ui.AppEvents.messages.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            toastMessage = message
         }
     }
 
@@ -160,43 +168,27 @@ fun MovieTrackerApp(
                 bottomBar = {
                 if (showBottomBar) {
                     NavigationBar {
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.HOME,
-                            onClick = { navigateToTab(Routes.HOME) },
-                            icon = { Icon(Icons.Filled.Home, contentDescription = "首页") },
-                            label = { Text("首页") },
+                        val tabs = listOf(
+                            Triple(Routes.HOME, "首页", Icons.Filled.Home as ImageVector),
+                            Triple(Routes.SEARCH, "搜索", Icons.Filled.Search),
+                            Triple(Routes.MY_LIST, "片单", Icons.AutoMirrored.Filled.List),
+                            Triple(Routes.LINES, "台词本", Icons.Filled.Edit),
+                            Triple(Routes.SETTINGS, "设置", Icons.Filled.Settings),
                         )
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.SEARCH,
-                            onClick = { navigateToTab(Routes.SEARCH) },
-                            icon = { Icon(Icons.Filled.Search, contentDescription = "搜索") },
-                            label = { Text("搜索") },
-                        )
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.MY_LIST,
-                            onClick = { navigateToTab(Routes.MY_LIST) },
-                            icon = {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.List,
-                                    contentDescription = "我的片单",
-                                )
-                            },
-                            label = { Text("片单") },
-                        )
-                        NavigationBarItem(
-                            selected = isLinesRoute,
-                            onClick = { navigateToTab(Routes.LINES) },
-                            icon = {
-                                Icon(Icons.Filled.Edit, contentDescription = "我的台词本")
-                            },
-                            label = { Text("台词本") },
-                        )
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.SETTINGS,
-                            onClick = { navigateToTab(Routes.SETTINGS) },
-                            icon = { Icon(Icons.Filled.Settings, contentDescription = "设置") },
-                            label = { Text("设置") },
-                        )
+                        tabs.forEach { (route, label, icon) ->
+                            val selected =
+                                if (route == Routes.LINES) isLinesRoute else currentRoute == route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateToTab(route) },
+                                icon = {
+                                    AnimatedNavIcon(selected = selected) {
+                                        Icon(icon, contentDescription = label)
+                                    }
+                                },
+                                label = { AnimatedNavLabel(selected = selected, label = label) },
+                            )
+                        }
                     }
                 }
             },
@@ -310,6 +302,15 @@ fun MovieTrackerApp(
                     )
                 }
             }
+        }
+
+        // 自定义轻提示：圆角卡片 + 淡入淡出，压在底部栏上方
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 92.dp),
+        ) {
+            B8Toast(message = toastMessage, onExpired = { toastMessage = null })
         }
 
         // 全局成就解锁提示：盖在 Scaffold 之上，任何页面都能看到「点亮」动效

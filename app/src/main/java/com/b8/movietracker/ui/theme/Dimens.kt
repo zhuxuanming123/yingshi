@@ -58,6 +58,15 @@ object B8Size {
     val detailPosterWidthLarge = 260.dp
     val detailPosterHeightLarge = 390.dp
 
+    /** 列表卡片：外层圆角 */
+    val cardCornerRadius = 16.dp
+
+    /** 列表卡片：内层海报圆角 */
+    val cardPosterRadius = 12.dp
+
+    /** 卡片内边距（海报到卡片边缘） */
+    val cardInset = 6.dp
+
     /** 触控目标最小尺寸 */
     val minTouchTarget = 48.dp
 

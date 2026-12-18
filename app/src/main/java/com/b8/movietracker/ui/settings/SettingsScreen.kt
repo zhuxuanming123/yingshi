@@ -23,6 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import com.b8.movietracker.ui.theme.B8Spacing
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
@@ -45,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -53,12 +56,17 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.b8.movietracker.BuildConfig
 import com.b8.movietracker.domain.model.SortOption
-import com.b8.movietracker.domain.model.ThemeMode
+import com.b8.movietracker.domain.model.AppTheme
+import com.b8.movietracker.ui.theme.swatch
 import com.b8.movietracker.notification.NotificationHelper
 import com.b8.movietracker.ui.common.PermissionSettingsDialog
 import com.b8.movietracker.ui.common.findActivity
 import com.b8.movietracker.ui.common.openAppSettings
 import com.b8.movietracker.util.ImageCacheManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 /**
  * 设置中心页面（阶段：设置中心 + DataStore）。
@@ -118,26 +126,37 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         // ---------- 1. 外观 ----------
         SectionTitle("外观")
         SettingsCard {
-            ThemeMode.entries.forEachIndexed { index, mode ->
+            AppTheme.entries.forEachIndexed { index, theme ->
                 if (index > 0) HorizontalDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = settings.themeMode == mode,
-                            onClick = { viewModel.setThemeMode(mode) },
-                            role = Role.RadioButton,
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = settings.themeMode == mode,
-                        onClick = null, // 点击交给整行处理，扩大触控区域
+                ThemeOptionRow(
+                    theme = theme,
+                    selected = settings.theme == theme,
+                    onClick = { viewModel.setTheme(theme) },
+                )
+            }
+            HorizontalDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("渐变背景", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = if (settings.gradientBackground) {
+                            "首页 / 我的页顶部轻量渐变，随滚动轻微视差"
+                        } else {
+                            "已关闭，使用纯色背景（更省电）"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(mode.label, style = MaterialTheme.typography.bodyLarge)
                 }
+                Switch(
+                    checked = settings.gradientBackground,
+                    onCheckedChange = { viewModel.setGradientBackground(it) },
+                )
             }
         }
 
@@ -432,4 +451,72 @@ private fun ReminderTimePickerDialog(
             TextButton(onClick = onDismiss) { Text("取消") }
         },
     )
+}
+
+/**
+ * 主题选项：左侧四色小色卡（背景 / 主色 / 辅助色 / 文字色），右侧单选。
+ *
+ * 色卡直接用该主题自己的色值画，不看当前主题——这样"纯黑""影院蓝"即使没选中也能一眼看出区别。
+ */
+@Composable
+private fun ThemeOptionRow(
+    theme: AppTheme,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val swatch = theme.swatch
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.RadioButton,
+            )
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .size(width = 52.dp, height = 34.dp)
+                .clip(shape)
+                .background(swatch.background)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(swatch.primary),
+            )
+            Box(
+                Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(swatch.secondary),
+            )
+            Box(
+                Modifier
+                    .size(width = 14.dp, height = 3.dp)
+                    .clip(CircleShape)
+                    .background(swatch.onBackground),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(theme.label, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = theme.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        RadioButton(
+            selected = selected,
+            onClick = null, // 点击交给整行处理，扩大触控区域
+        )
+    }
 }

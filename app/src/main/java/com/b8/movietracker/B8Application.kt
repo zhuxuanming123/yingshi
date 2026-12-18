@@ -128,7 +128,12 @@ class B8Application : Application(), ImageLoaderFactory, Configuration.Provider 
         }
     }
 
-    override fun newImageLoader(): ImageLoader {
+    /** 全局唯一的 Coil ImageLoader：Hilt 的 [com.b8.movietracker.di.ImageLoaderModule] 复用这一份 */
+    val imageLoader: ImageLoader by lazy { buildImageLoader() }
+
+    override fun newImageLoader(): ImageLoader = imageLoader
+
+    private fun buildImageLoader(): ImageLoader {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val lowRam = activityManager.isLowRamDevice
 

@@ -165,11 +165,18 @@ sealed interface UiState<out T> { Loading / Success<T> / Empty / Error }
 - 通知权限（Android 13+）申请与拒绝降级处理。
 - 开关与时间收敛到「设置」页（DataStore 单一来源），「我的片单」只展示当前状态并可跳转设置，避免两处开关互相矛盾。
 
-### 3. 预告片播放（Media3）
+### 3. 预告片播放（App 内）
 
 - 对接 TMDB videos 接口，筛选 Trailer 获取 YouTube key。
-- ExoPlayer 播放器封装（`PlayerManager` + `VideoPlayer`，含生命周期管控）。
-- 因 YouTube 加密流 ExoPlayer 无法播放，改用 Intent 跳转 YouTube 观看。
+- 详情页海报正中提供播放按钮，点击后在 **App 内**弹出播放器
+  （`ui/trailer/TrailerPlayerDialog.kt`，WebView 打开 YouTube 移动版播放页），
+  不再跳转外部应用；播放器顶部保留「在浏览器打开」兜底。
+- 播放器支持 **全屏 / 窗口双形态**：顶部控制条一键切换——全屏铺满沉浸观看，
+  窗口态收起为 16:9 悬浮小窗贴在页面顶部，方便边看边对照详情；状态用
+  `rememberSaveable` 保存，旋转/重建不丢。
+- 之所以不用 ExoPlayer：TMDB 只给 YouTube key，没有可直接播放的媒体流；
+  直接加载 embed 页会被判 Error 153，移动版观看页没有该限制。
+- 播放器随对话框销毁 `stopLoading()` + `destroy()`，不会在后台残留解码器/音频。
 
 ### 4. 筛选引擎（FilterEngine）
 
@@ -254,8 +261,17 @@ sealed interface UiState<out T> { Loading / Success<T> / Empty / Error }
 - **评分语义**：TMDB 对未上映影片返回 `vote_average = 0.0`，统一由 `RatingFormatter` 输出「暂无评分」，不再显示「★ 0.0」。
 - **网络健壮性**：`RetryInterceptor` 对幂等 GET 的瞬时 IO 异常（SSL 握手被中断、DNS 抖动等）自动重试 2 次，用户不再因为一次抖动就看到整页错误。
 - **搜索历史**：只记录「输入停稳 900ms 后的完整关键词」（与 300ms 出结果的流分离），不再攒下 "D"、"Du" 这类半截词。
+- **详情页折叠头部（滚动进度直驱）**：竖屏详情页头图是「深色底 + 2:3 竖版海报」两层——底层纯深色竖向渐变（给状态栏、返回键提供可读的底，海报本体不被状态栏遮挡），上层严格 2:3 的海报，滚动时按 `BoxWithConstraints + 显式插值` 连续折叠成顶栏缩略图：`posterWidth = lerp(220dp, 48dp, p)`、`posterLeft = lerp((hero - w)/2, 72dp, p)`、`posterTop = lerp((hero - h)/2, 12dp, p)`，用 `offset + size` 摆放；进度直接映射为 `progress`（不跑动画协程），滚动与折叠共用一条时间线。只平移/改尺寸、不做 scale，避免文字被裁；折叠后期底图淡出、实底顶栏按 `barAlpha = (p-0.85)/0.15` 浮现，标题/评分用文字透明度淡入。折叠范围取「头图高度差 × 0.6」，一屏内收完。低配机型（`isLowRamDevice` 或核心数 ≤ 2）自动降级为静态头部 + 无共享元素转场。
 
-### 14. 详情页信息补全（基本信息 / 演员 / 相似推荐）
+### 14. 详情页动态取色与毛玻璃
+
+- **Palette 取色**：`ui/theme/PosterPalette.kt` 用 AndroidX Palette API 从海报里取主色（vibrant）、辅助色（muted / light-vibrant）和暗色（dark-muted），再收敛成一组可用的 UI 颜色：主色压到 HSV V≈0.58（深色模式 0.66）、背景压到低饱和暗色、文字色按主色亮度自动选黑/白，避免「亮黄底配白字」这类不可读组合。
+- **线程与开销**：取色在 `Dispatchers.Default` 上跑，只解码 180×270 的小图（`allowHardware(false)`，Palette 需要读像素），失败静默回退主题色；`DetailViewModel` 在详情数据到位后再触发一次取色，重载时取消上一次任务，首帧不等待取色。
+- **动态配色**：状态栏区域铺海报暗色（折叠后过渡到顶栏实底）、头图背景用海报取色渐变、主按钮（想看）/图标/评分标签跟随主色或辅助色、正文区域只挂一层 10% 的取色渐变，保证浅色/深色模式下文字都清晰。
+- **毛玻璃**：头图背景是「海报降采样到 24px 再放大到 480×720」的廉价高斯模糊（一次算好、绘制零成本），叠一层取色渐变遮罩；底部操作栏是悬浮的半透明取色底 + 1dp 高光描边 + 12dp 阴影，滚动内容从栏底透出。Compose 没有真正的背景模糊 API，逐帧 `RenderEffect` 开销太大，这里用半透明 + 描边近似（代码里有注释说明取舍）。
+- **深色模式**：取色时读取 `Configuration.UI_MODE_NIGHT_MASK`，深色模式下降亮度、提饱和度，玻璃底自动切浅色文字。
+
+### 15. 详情页信息补全（基本信息 / 演员 / 相似推荐）
 
 - **一次请求拿全**：`getMovieDetail` 的 `append_to_response` 由 `credits,videos` 扩为 `credits,videos,similar`，TMDB 在同一次响应里带回演职员与相似影片，详情页不再额外发请求。
 - **基本信息**：标题下新增 tagline（斜体、弱化）；评分行下方一行展示「片长 · 类型 · 导演」，片长由 `runtimeLabel()` 格式化为「2 小时 45 分钟」，类型取 `genres` 名称、导演取 `credits.crew` 中 `job=Director` 的第一位。
@@ -263,7 +279,7 @@ sealed interface UiState<out T> { Loading / Success<T> / Empty / Error }
 - **相似推荐**：底部「相似推荐」横滑卡片（2:3 海报 + 标题 + 评分），点击压栈进入对应影片详情，返回可逐级回退。
 - **模型分层**：新增 `domain/model/MovieDetail.kt`（`MovieDetail` + `CastMember`），`MovieRepository.getMovieDetail` 返回 `Flow<MovieDetail>`，UI 只消费聚合模型；`credits` / `similar` 缺失时各自退化为空列表，老数据与异常响应都不会让详情页崩掉。
 
-### 15. 我的台词本（ML Kit 文字识别 + 台词海报）
+### 16. 我的台词本（ML Kit 文字识别 + 台词海报）
 
 - **定位**：独立「台词本」页（底部导航 5 个 Tab 之一），把「截图里打动你的一句话」变成可检索、可收藏、可分享的个人手账。
 - **入口**：详情页操作区的「✎ 添加台词」直达（路由 `lines?addId=…` 会带上影片与海报，落页即弹出添加面板）；台词本页右下角 FAB 手动添加（先从片单里挑影片）。
@@ -273,6 +289,25 @@ sealed interface UiState<out T> { Loading / Success<T> / Empty / Error }
 - **数据层**：Room `line_memos` 表（movieId / movieTitle / posterUrl / content / imagePath / createdAt，按 movieId、createdAt 建索引），数据库 **3→4** 迁移 `MIGRATION_3_4`；截图副本存 `filesDir/lines/`，避免相册 URI 授权过期后预览丢失。`LinesRepository` 只暴露 `Flow<List<LineMemo>>` + `suspend` 写方法。
 - **列表能力**：按影片聚合的 `FilterChip` 筛选（带条数）+ 关键词搜索（片名/台词，内存过滤零延迟）+ 删除确认；空态区分「还没有台词」与「没有匹配结果」。列表沿用全局 `ListScrollPerf` 滑动暂停图片加载 + 骨架/空态组件。
 - **台词海报**：`LineCardGenerator` 用 1080×1440 竖版 Canvas 合成——海报背景 + 柔焦 + 55% 黑蒙版 + 中心柔光，台词用 `StaticLayout` 按长度自适应字号（76→38）居中排布，配原生引号装饰、片名落款与品牌色；生成在 `Dispatchers.Default`，预览弹窗内可「保存到相册」（`GallerySaver` 走 MediaStore）或「分享」（`FileProvider` + `ACTION_SEND`，无需存储权限）。
+
+### 17. 列表卡片重构与滚动动效（视差 / 入场 / 弹性边界）
+
+- **统一卡片观感**：`MoviePosterCard` 与 `MovieListItem` 都改成 `Surface`（16dp 圆角 + 轻阴影 + 6dp 内边距 + tonal elevation 1dp），海报内层 12dp 圆角裁剪，列表里去掉了旧的 0.5dp 分割线，改成「悬浮卡片 + 8dp 间距」；尺寸令牌集中在 `B8Size.cardCornerRadius / cardPosterRadius / cardInset`。
+- **图片淡入**：Coil 全局 `crossfade(150ms)` + `PosterImage` 的 `SubcomposeAsyncImage` 自带过渡，加载期间用骨架块占位，不闪白。
+- **评分标签**：`RatingBadge` 用 `Brush.linearGradient` 做橙→浅橙渐变圆角底 + 文字 `Shadow`（黑 55%、3px 模糊）描边，亮/暗海报上都不糊；海报卡左下角紧凑版 6dp 圆角，列表行内紧凑版 6dp。
+- **滚动视差**：`ui/components/CardMotion.kt` 让每张卡片通过 `onGloballyPositioned` 把自身在视口中的 `overflow`（0 完全可见 → 1 完全滑出）和 `centerFraction`（-1 顶部 / 0 中央 / 1 底部）写进 `CardMotion`；海报层 `cardParallax()` 按 `centerFraction` 反向平移 8%~12%，并把海报固定 `scale 1.10~1.12` 避免露边。
+- **进出屏过渡**：`cardEntrance()` 用 `overflow` 驱动透明度（最多淡出 55%）与缩放（最多 0.94），跨屏时卡片「渐隐缩小」。
+- **点击反馈**：复用 `Modifier.pressable`——`collectIsPressedAsState` + `animateFloatAsState` 按压缩放到 0.97 + `ripple()` 水波纹，弹簧参数 `DampingRatioMediumBouncy`。
+- **弹性边界**：`rememberEdgeStretch()` 用 `NestedScrollConnection.onPostScroll` 把到边后剩余的拖动位移累积成 0~48px 的 `pull`，`graphicsLayer` 做 `translationY` + 轻微 `scaleY` 拉伸，`onPostFling` 用 `Spring.StiffnessLow` 弹回；只挂首页列表与网格。
+- **性能**：所有动效都发生在 `graphicsLayer` 的绘制阶段（lambda 里读 state），滑动只触发重绘、不触发重组；`CardMotion` 是 `@Stable` 的 `MutableFloatState`，不引起 LazyList 项重组；没有额外动画协程，弹性回弹只在 fling 结束触发一次。
+
+### 18. 骨架屏与三态视图升级（加载 / 空 / 错误）
+
+- **骨架屏同构**：`ui/components/Skeletons.kt` 按真实布局重写——`HomeSkeleton`（推荐位 4 张卡片 + 两段列表行）、`MovieRowSkeleton`、`MovieGridSkeleton`、`DetailSkeleton`（头图底部 24dp 圆角 + 两颗胶囊按钮）、`MyListSkeleton`、`SearchSkeleton`（52dp 圆角搜索框）；骨架卡片用 `SkeletonCard`（Surface 16dp + 6dp 内边距 + 轻阴影），尺寸与真实卡片一致，加载完成不「跳版」。
+- **扫光与降级**：`ShimmerBox / SkeletonLine / SkeletonBlock` 用水平渐变做扫光；列表滑动时（`LocalListScrolling`）自动切成静态底色，避免滚动中叠加无限动画掉帧；低配机型同样走静态底。
+- **三态切换动画**：`UiStateView` 用 `AnimatedContent`（`fadeIn 240ms` / `fadeOut 180ms`，`contentKey` 按状态类型）在加载态、空态、错误态之间淡入淡出，不再「闪一下」。
+- **状态插画**：`StateScaffold` 统一三态视觉——76dp 图标圆 + 128dp 径向渐晕底 + 呼吸动画（1.0→1.06 缩放），空态/错误态文案分行排版；错误态按钮改为「点击重试」胶囊，主题色随浅/深色自动切换。
+- **覆盖范围**：首页（推荐 + 列表）、搜索结果、片单、「我的台词本」均使用对应骨架屏与 `UiStateView`；详情页用 `DetailSkeleton` 兜住首屏。
 
 ---
 
@@ -295,7 +330,7 @@ local.properties（.gitignore 忽略）
 - ✅ Room 本地持久化（收藏写库，重启不丢）
 - ✅ 图片缓存与加载优化
 - ✅ 后台任务与上映提醒（阶段5：WorkManager + 通知）
-- ✅ 预告片播放（Media3 + TMDB 视频接口，跳转 YouTube 观看）
+- ✅ 预告片播放（TMDB 视频接口 + App 内 WebView 播放器，不再跳转）
 - ✅ 高级筛选与搜索历史（FilterEngine + 类型/评分/年份/排序 + Room 历史）
 - ✅ 观影记录与个人评分（评分/短评 + 想看/已看 Tab + 统计模块）
 - ✅ 本地个性化推荐（RecommendEngine 标签加权算法）
@@ -377,7 +412,75 @@ ui/achievement/
 
 `app/src/test/java/com/b8/movietracker/domain/achievement/AchievementEngineTest.kt` 提供 10 个纯逻辑用例（解锁/重复拦截/月度阈值/偏好/连续天数/进度封顶/目录完整性），`./gradlew.bat :app:testDebugUnitTest` 全部通过。
 
-## 十三、分支与协作约定
+## 十三、页内预告片播放器（WebView + JS 桥）
+
+### 为什么不是 ExoPlayer
+
+TMDB 只提供预告片的 YouTube `key`（`videos` 接口）。ExoPlayer 不能直接播 YouTube 页面，而官方 Android Player SDK 依赖 Google Play 服务且在部分国产机型上不可用、会显著增大包体。这里沿用 WebView 播放 `m.youtube.com/watch`，用 JS 读取 `<video>` 元素的 `currentTime / duration / buffered` 并下发 `play() / pause() / currentTime =`，播放能力来自 YouTube 官方页面本身，App 只负责外壳与自定义控制层。
+
+### 三层结构
+
+- `ui/player/TrailerPlayerState.kt`：持有 WebView 与轮询协程，对外暴露 `isReady / isPlaying / positionMs / durationMs / bufferedPct / hasError`；注入 CSS 隐藏 YouTube 自带的顶栏、推荐、评论、控制条，只留画面；`onPageFinished` 后执行一次 `play()` 与视频铺满脚本。`release()` 停加载、`about:blank`、`destroy()` 释放解码器。
+- `ui/player/PlayerControls.kt`：自定义控制层——顶部毛玻璃条（返回、标题、全屏）、中央大播放/暂停（带缩放反馈）、两侧 10s 快退/快进、底部渐变进度条与时间。播放中 3s 无操作自动隐藏；拖动进度条按比例 seek。
+- `ui/player/StickyTrailerPlayer.kt`：把 WebView 与控制器组合；`compact` 模式下按 `playerHeight / fullHeight` 用 `graphicsLayer` 等比缩放（用于对话框/小窗场景），`BackHandler` 在全屏时先退全屏。
+
+### 详情页接入
+
+- 竖屏详情页：播放时不再渲染海报头图，播放器（16:9 全宽）作为滚动内容的第一项，随正文一起滑走——**上下滑动只滚动、不缩放**，滑回顶部仍在原位；`headerHeight` 恒为播放器高度。
+- 全屏：`requestedOrientation = SENSOR_LANDSCAPE` + 隐藏系统栏，另起一个铺满屏幕的全屏实例（WebView 无法跨容器复用，进出全屏会重新起播）。
+- 宽屏（平板/横屏多栏）：沿用 `TrailerPlayerDialog` 对话框形态。
+
+### 已知限制
+
+- 播放能力依赖 YouTube 页面可访问；网络/地区受限时控制器会展示「去浏览器打开」兜底。
+- 进度轮询 350ms（播放中）/ 1200ms（暂停），seek 后以本地时间为准，YouTube 缓冲时会有短暂回跳。
+
+## 十四、多主题与渐变背景
+
+### 四套完整色板（`domain/model/AppSettings.kt` + `ui/theme/Color.kt`）
+
+| 主题 | 背景 | 主色 | 定位 |
+|---|---|---|---|
+| 默认浅色 `LIGHT` | `#FFF8F6` 暖白 | `#C6372F` 珍珠红 | 白天的默认方案 |
+| 纯黑深色 `PURE_BLACK` | `#000000` 真黑 | `#FFB4A9` | OLED 省电，纯黑像素不发光 |
+| 影院蓝 `CINEMA_BLUE` | `#070B12` 海军蓝 | `#9CCBFF` 冰蓝 | 暗场放映厅氛围 |
+| 焦糖红 `CARAMEL_RED` | `#120B08` 暖棕 | `#FFB68F` 琥珀 | 夜间长时间浏览不刺眼 |
+
+- 每套主题都是完整的 Material 3 `ColorScheme`（主色 / 辅助色 / 三级色 / 背景 / surface 五档 / 轮廓 / 错误色）+ `B8ExtraColors` 语义色，页面里不写死任何色值。
+- **切换无闪烁**：`B8MovieTrackerTheme` 把目标色板的 26 个颜色做 340ms `animateColorAsState` 插值（`ui/theme/Theme.kt` 的 `animatedColorScheme`），只动颜色不动布局，且 `MainViewModel` 在首帧前就读完 DataStore——冷启动直接以目标主题渲染。
+- **可访问性**：`app/src/test/.../ThemeContrastTest.kt` 用 WCAG 2.1 相对亮度公式校验四套主题：正文/次要文字 ≥ 4.5:1、主色与背景 ≥ 3:1、主按钮文字 ≥ 4.5:1、纯黑主题背景必须为 `#000000`（3 个用例全部通过）。
+- 主题存 DataStore 的 `theme_mode` 键（沿用旧键名，旧值 `SYSTEM/LIGHT` → 默认浅色、`DARK` → 纯黑深色），重启自动生效。
+
+### 设置页主题选择（`ui/settings/SettingsScreen.kt`）
+
+- 每个主题一行：左侧四色小色卡（背景 / 主色 / 辅助色 / 文字色，用该主题自己的颜色画，未选中也能分辨），中间标题+描述，右侧单选。色卡边框用当前主题的 `outlineVariant`。
+
+### 渐变背景与视差（`ui/common/Backdrop.kt`）
+
+- 首页 / 我的页顶部一层 300dp 竖向渐变：主色 16% → 三级色 7% → 透明。
+- 视差：`rememberParallaxOffset(listState)` 取首项滚出距离，背景按 `offset × 0.35` 反向位移，列表上滑时光晕慢慢跟上，形成层次而不抢内容。
+- 开关：设置页「渐变背景」，存在 `gradient_background` 键；关掉后 `GradientBackdrop` 直接 return，**不组合任何渐变层**（零开销），`LocalGradientBackground` 全局下发。
+- 性能取舍：渐变是单层 Brush 绘制、不参与重组；低配机可关掉省 GPU 合成开销。
+
+## 十五、交互动效（`ui/common/MotionKit.kt`）
+
+统一收口在一份动效令牌里：`B8Motion`（`Instant=120` / `Fast=220` / `Base=260` / `Slow=300` / `Stagger=40`），所有动画时长落在 200–300ms，只有点按反馈与粒子这种"瞬间"用 120–220ms。
+
+| 交互 | 实现 | 时长 |
+|---|---|---|
+| 想看/收藏心形 | `HeartFavoriteButton`：`Animatable` + `keyframes` 心跳式弹跳（1 → 1.35 → 0.92 → 1）；收藏瞬间 Canvas 画 8 颗粒子沿圆周扩散淡出 | 300ms / 220ms |
+| 星级评分 | `AnimatedStarRating`：5 颗星每颗 2 分，点第 N 颗时 1..N 逐颗延迟 `Stagger` 点亮，spring 弹出 + 透明度填充 | 220ms + 逐颗错峰 |
+| 底部导航 | `AnimatedNavIcon`（spring 缩放到 1.15 + 上移 1dp）、`AnimatedNavLabel`（透明度 0.72 → 1、字重切 SemiBold） | 220ms |
+| 页内 Tab（我的片单 想看/已看） | `AnimatedTabLabel`：缩放 0.9 → 1 + 透明度，只动绘制层不动基线 | 220ms |
+| 区块入场 | `Modifier.sectionEntrance(index)`：详情页正文按"简介/演员/预告片/相似推荐"错峰从下 16dp 淡入滑入，**只改 alpha 与 translationY，不影响测量** | 260ms + 40ms 错峰 |
+| 列表加载更多 | 首页 `LazyColumn`/`LazyGrid` 条目加 `Modifier.animateItem()`，新卡片滑入、位置变化平滑过渡 | 默认 spring |
+| 轻提示 | `B8Toast` 替代系统 Toast：圆角 14dp、6dp 阴影、淡入 + 上移 8dp，2.2s 自动收起（`AppEvents.messages` 统一投递） | 220ms |
+
+- **避坑记录**：最初用 `AnimatedVisibility` 包区块做入场，动画期间父容器高度被压成 0，相邻区块叠在一起（截图可见"剧情简介"压在正文上）。改成纯绘制层 `graphicsLayer` 后布局完全不变，问题消失——动效一律改绘制层，测量层保持稳定。
+- 粒子/心形缩放都读 `Animatable.value` 在绘制期生效，不触发重组；首页 24 张卡滚动时无掉帧（`Modifier.animateItem` 由 LazyList 自己驱动）。
+- 底部弹窗沿用 `ModalBottomSheet`：从底部滑入 + 半透明遮罩淡入，无需自绘。
+
+## 十六、分支与协作约定
 
 | 改动范围 | 落点分支 |
 |---|---|

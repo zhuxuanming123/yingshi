@@ -12,7 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.b8.movietracker.domain.model.AppSettings
 import com.b8.movietracker.domain.model.SortOption
-import com.b8.movietracker.domain.model.ThemeMode
+import com.b8.movietracker.domain.model.AppTheme
 import com.b8.movietracker.domain.repository.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -53,8 +53,12 @@ class DataStoreSettingsRepository @Inject constructor(
         .map { preferences -> preferences.toAppSettings() }
         .distinctUntilChanged()
 
-    override suspend fun setThemeMode(mode: ThemeMode) {
-        update { preferences -> preferences[Keys.THEME_MODE] = mode.name }
+    override suspend fun setTheme(theme: AppTheme) {
+        update { preferences -> preferences[Keys.THEME] = theme.name }
+    }
+
+    override suspend fun setGradientBackground(enabled: Boolean) {
+        update { preferences -> preferences[Keys.GRADIENT_BACKGROUND] = enabled }
     }
 
     override suspend fun setReminderEnabled(enabled: Boolean) {
@@ -107,7 +111,8 @@ private fun Preferences.toAppSettings(): AppSettings {
     val minute = this[Keys.REMINDER_MINUTE] ?: AppSettings.DEFAULT_REMINDER_MINUTE
     val sortName = this[Keys.DEFAULT_SORT]
     return AppSettings(
-        themeMode = ThemeMode.fromName(this[Keys.THEME_MODE]),
+        theme = AppTheme.fromName(this[Keys.THEME]),
+        gradientBackground = this[Keys.GRADIENT_BACKGROUND] ?: true,
         reminderEnabled = this[Keys.REMINDER_ENABLED] ?: false,
         reminderHour = hour.coerceIn(0, 23),
         reminderMinute = minute.coerceIn(0, 59),
@@ -123,7 +128,9 @@ private fun Preferences.toAppSettings(): AppSettings {
 
 /** DataStore 的键名集中管理，避免字符串散落 */
 private object Keys {
-    val THEME_MODE = stringPreferencesKey("theme_mode")
+    /** 键名沿用旧值，老版本存过的 theme_mode 依然能读出来（映射见 AppTheme.fromName） */
+    val THEME = stringPreferencesKey("theme_mode")
+    val GRADIENT_BACKGROUND = booleanPreferencesKey("gradient_background")
     val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
     val REMINDER_HOUR = intPreferencesKey("reminder_hour")
     val REMINDER_MINUTE = intPreferencesKey("reminder_minute")

@@ -21,6 +21,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import com.b8.movietracker.ui.common.B8Motion
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,8 +43,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.b8.movietracker.domain.model.Genre
 import com.b8.movietracker.domain.statistics.WatchStatistics
+import com.b8.movietracker.ui.common.GradientBackdrop
 import com.b8.movietracker.ui.common.ListScrollPerf
 import com.b8.movietracker.ui.common.LocalListScrolling
+import com.b8.movietracker.ui.common.rememberParallaxOffset
 import com.b8.movietracker.ui.common.UiStateView
 import com.b8.movietracker.ui.components.MovieListItem
 import com.b8.movietracker.ui.components.MyListSkeleton
@@ -48,6 +55,7 @@ import com.b8.movietracker.ui.theme.B8Size
 import com.b8.movietracker.ui.theme.B8Spacing
 import com.b8.movietracker.ui.theme.b8Colors
 import java.util.Locale
+import androidx.compose.foundation.layout.Box
 
 /**
  * 我的片单：想看 / 已看两个 Tab，已看 Tab 顶部附带观影统计。
@@ -115,12 +123,12 @@ fun MyListScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("想看") },
+                text = { AnimatedTabLabel(text = "想看", selected = selectedTab == 0) },
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("已看") },
+                text = { AnimatedTabLabel(text = "已看", selected = selectedTab == 1) },
             )
         }
 
@@ -140,10 +148,14 @@ fun MyListScreen(
         ) { movies ->
             val listState = rememberLazyListState()
             val scrolling = ListScrollPerf(listState)
+            Box(Modifier.fillMaxSize()) {
+            // 顶部轻量渐变（设置里可关）
+            GradientBackdrop(scrollOffset = rememberParallaxOffset(listState))
             CompositionLocalProvider(LocalListScrolling provides scrolling) {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(bottom = B8Spacing.lg),
+                contentPadding = PaddingValues(start = B8Spacing.sm, end = B8Spacing.sm, bottom = B8Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(B8Spacing.xs),
             ) {
                 if (selectedTab == 1) {
                     item(key = "stats", contentType = "stats") {
@@ -165,19 +177,14 @@ fun MyListScreen(
                             sharedTransitionScope, animatedVisibilityScope, movie.id,
                         ),
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(
-                            start = B8Size.listPosterWidth + B8Spacing.md * 2,
-                        ),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                    )
                 }
+            }
             }
             }
         }
     }
 }
+
 
 @Composable
 private fun ReminderRow(
@@ -284,4 +291,33 @@ private fun StatItem(value: String, label: String, valueColor: androidx.compose.
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/**
+ * 页内 Tab 文字：选中放大一点、变实，未选中缩回并变淡。
+ *
+ * 只动绘制层，文字基线不动，所以切换时不会出现「文字上下跳」。
+ */
+@Composable
+private fun AnimatedTabLabel(text: String, selected: Boolean) {
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.9f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 700f),
+        label = "tabScale",
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.65f,
+        animationSpec = tween(B8Motion.Fast),
+        label = "tabAlpha",
+    )
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        modifier = Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            this.alpha = alpha
+        },
+    )
 }

@@ -140,7 +140,8 @@ fun SearchScreen(
             CompositionLocalProvider(LocalListScrolling provides scrolling) {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(bottom = B8Spacing.lg),
+                contentPadding = PaddingValues(start = B8Spacing.sm, end = B8Spacing.sm, bottom = B8Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(B8Spacing.xs),
             ) {
                 items(movies, key = { it.id }, contentType = { "movie" }) { movie ->
                     MovieListItem(
@@ -149,13 +150,6 @@ fun SearchScreen(
                         posterModifier = sharedPosterModifier(
                             sharedTransitionScope, animatedVisibilityScope, movie.id,
                         ),
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(
-                            start = B8Size.listPosterWidth + B8Spacing.md * 2,
-                        ),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                     )
                 }
             }
