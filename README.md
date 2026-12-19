@@ -38,7 +38,7 @@
 | 台词本 | `lines` | 台词卡片、按影片筛选、OCR 从截图识别台词、深链带影片上下文添加（`lines?movieId=`） |
 | 设置 | `settings` | 4 套主题 + 渐变背景开关、上映提醒开关/每日时间、默认筛选偏好、图片缓存查看与清理 |
 | 成就 | `achievements` | 10 枚徽章（初次观影、收藏家、影评人、月度观影·三连/五连/十全、科幻发烧友、喜剧爱好者、高分品鉴师、连续七天打卡），解锁弹层 + 成就墙 |
-| 小组件 | — | 4×2 中号「即将上映」海报网格、4×1 小号；独立 APK，经 ContentProvider 只读主 App 数据 |
+| 小组件 | — | 4×2 中号「即将上映」海报网格、2×2 小号；独立 APK，经 ContentProvider 只读主 App 数据 |
 
 ### 深链
 
@@ -202,7 +202,7 @@ TMDB v3 接口（`TmdbApiService`）：
 
 ## 桌面小组件（`widget:p1`，独立 APK）
 
-- 两种尺寸：`widget_small`（4×1，一条即将上映）与 `widget_medium`（4×2，最多 4 张海报网格）。
+- 两种尺寸：`widget_small`（2×2，一条即将上映）与 `widget_medium`（4×2，最多 4 张海报网格）。
 - 数据：`MovieContentProvider` 暴露只读列白名单（`id/title/posterUrl/releaseDate`），小组件不反编译、不依赖主 App 类。
 - 刷新三条链路：
   1. 主 App 写库成功 → `WidgetSync` 发显式广播 `com.b8.movietracker.widget.p1.action.DATA_CHANGED` → `WidgetRefreshReceiver` 立即重读并更新；
