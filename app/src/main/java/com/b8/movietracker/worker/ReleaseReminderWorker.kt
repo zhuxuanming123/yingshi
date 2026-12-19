@@ -55,6 +55,7 @@ class ReleaseReminderWorker @AssistedInject constructor(
             }
 
             // 3. 逐个发送通知
+            android.util.Log.i(TAG, "reminder run: movies=${entities.size}, upcoming=${upcoming.size}")
             upcoming.forEach { entity ->
                 val movie = MovieEntityMapper.toMovie(entity)
                 NotificationHelper.showReleaseReminder(applicationContext, movie)
@@ -63,7 +64,12 @@ class ReleaseReminderWorker @AssistedInject constructor(
             Result.success()
         } catch (e: Exception) {
             // 任何异常都不让 App 崩溃，返回 failure 让 WorkManager 稍后重试
+            android.util.Log.w(TAG, "reminder failed", e)
             Result.failure()
         }
+    }
+
+    private companion object {
+        const val TAG = "ReleaseReminderWorker"
     }
 }

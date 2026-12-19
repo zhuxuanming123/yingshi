@@ -11,7 +11,9 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.b8.movietracker.data.achievement.AchievementTracker
+import com.b8.movietracker.data.local.dao.MovieDao
 import com.b8.movietracker.domain.repository.SettingsRepository
+import com.b8.movietracker.sync.WidgetSync
 import com.b8.movietracker.worker.ReleaseReminderScheduler
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -47,6 +50,10 @@ class B8Application : Application(), ImageLoaderFactory, Configuration.Provider 
     @Inject
     lateinit var achievementTracker: AchievementTracker
 
+    /** 影片 DAO：用于订阅片单变化，变化后通知桌面小组件刷新 */
+    @Inject
+    lateinit var movieDao: MovieDao
+
     /** 应用级协程作用域：随进程存活，不需要手动取消 */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -73,6 +80,10 @@ class B8Application : Application(), ImageLoaderFactory, Configuration.Provider 
             observeReminderSettings()
             // 成就校验同样是「非首屏必需」：跟提醒订阅一起推迟，启动后再订阅观影统计流。
             achievementTracker.start(applicationScope)
+            // 片单变化 → 通知桌面小组件（独立 APK）刷新：
+            // Room 的 Flow 在任意增删改后自动重发，这里统一兜住所有写入口
+            //（详情页收藏/取消、片单页删除、标记已看…），避免每个 ViewModel 各广播一次。
+            observeWidgetDataChanges()
         }
     }
 
@@ -130,6 +141,24 @@ class B8Application : Application(), ImageLoaderFactory, Configuration.Provider 
 
     /** 全局唯一的 Coil ImageLoader：Hilt 的 [com.b8.movietracker.di.ImageLoaderModule] 复用这一份 */
     val imageLoader: ImageLoader by lazy { buildImageLoader() }
+
+    /**
+     * 订阅片单表的任何变化（收藏 / 取消 / 标记已看 / 删除），
+     * 变化后给桌面小组件发「数据已变更」广播，让小组件立即重绘。
+     *
+     * 用「表级 Flow + drop(1)」而不是在每个写入口里手写广播：
+     *   - 首帧发射是订阅时的当前数据，不需要通知（drop(1)）
+     *   - 任何写路径（包括以后新增的）都会被兜住，不会漏
+     */
+    private fun observeWidgetDataChanges() {
+        applicationScope.launch {
+            movieDao.getAllMovies()
+                .drop(1)
+                .collect {
+                    WidgetSync.notifyDataChanged(this@B8Application)
+                }
+        }
+    }
 
     override fun newImageLoader(): ImageLoader = imageLoader
 

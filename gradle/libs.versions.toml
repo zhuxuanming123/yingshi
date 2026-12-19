@@ -81,6 +81,11 @@ hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref
 hilt-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" }
 androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "hiltNavigationCompose" }
 androidx-hilt-work = { group = "androidx.hilt", name = "hilt-work", version.ref = "hiltNavigationCompose" }
+# 关键：@HiltWorker 需要它把 Worker 注册进 HiltWorkerFactory 的 Map。
+# 只有 hilt-work（运行时）而没有 hilt-compiler（注解处理器）时，
+# HiltWorkerFactory 的 map 是空的，WorkManager 会回退到反射构造 Worker，
+# @AssistedInject 构造函数反射不到 → "Could not create Worker"，提醒永不触发。
+androidx-hilt-compiler = { group = "androidx.hilt", name = "hilt-compiler", version.ref = "hiltNavigationCompose" }
 
 # ---------- 网络 ----------
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }

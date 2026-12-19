@@ -55,6 +55,12 @@
         android:layout_marginTop="4dp"
         android:orientation="vertical" />
 
+    <!-- 弹簧：条目不足 3 条时把底部入口顶到卡片底边 -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
     <!-- 空态：主应用无数据 / 未安装时显示 -->
     <LinearLayout
         android:id="@+id/widget_medium_empty"

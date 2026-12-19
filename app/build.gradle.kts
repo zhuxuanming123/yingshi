@@ -108,6 +108,7 @@ dependencies {
     ksp(libs.hilt.compiler)                                // Hilt 注解处理器
     implementation(libs.androidx.hilt.navigation.compose)  // Compose 中获取 HiltViewModel
     implementation(libs.androidx.hilt.work)               // Hilt 集成 WorkManager
+    ksp(libs.androidx.hilt.compiler)                      // @HiltWorker 注册进 HiltWorkerFactory
 
     // ===================== 网络 =====================
     implementation(libs.retrofit)                          // Retrofit 核心
